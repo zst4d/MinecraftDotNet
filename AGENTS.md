@@ -1,4 +1,4 @@
-# Agent and contributor instructions
+# Agent instructions
 
 ## Project identity and target
 
