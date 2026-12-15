@@ -17,6 +17,17 @@
 - Do not commit Minecraft proprietary source, binaries, assets, sounds, credentials, or local game directories.
 - Never fabricate test results, compatibility claims, or performance numbers.
 
+## Incremental development rule
+
+**Implement exactly one coherent subsystem at a time.** Do not start unrelated systems, speculative scaffolding, or future-phase work just because it appears in the architecture plan.
+
+- Agree on or clearly establish the current subsystem before changing code.
+- Keep each implementation batch limited to that subsystem and the minimum dependencies it genuinely needs.
+- Do not jump ahead to rendering, networking, world generation, audio, or other systems unless that is the subsystem currently being worked on or a necessary dependency has been demonstrated from the 26.3 source.
+- Do not add placeholder implementations, speculative interfaces, or broad frameworks for systems that are not being ported yet.
+- Finish the current slice with tests and a review of its behavior before moving to the next subsystem.
+- If the next required subsystem is unclear, inspect the 26.3 source and propose a focused next step; do not guess and start building.
+
 ## Porting workflow
 
 Before implementing a subsystem:
