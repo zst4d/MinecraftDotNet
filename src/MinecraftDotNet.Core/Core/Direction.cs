@@ -10,7 +10,7 @@ namespace MinecraftDotNet.Core;
 /// Not yet ported: codecs, rotation helpers, nearest-direction lookups, planes,
 /// entity helpers and JOML/vector interop. See <c>docs/COMPATIBILITY.md</c>.
 /// </remarks>
-public sealed class Direction
+public sealed class Direction : Directional
 {
     /// <summary>Port of <c>Direction.Axis</c>.</summary>
     public sealed class Axis
@@ -74,12 +74,12 @@ public sealed class Direction
         public override string ToString() => _name;
     }
 
-    public static readonly Direction Down = new(0, 1, -1, "down", AxisDirection.Negative, Axis.Y, new Vec3i(0, -1, 0));
-    public static readonly Direction Up = new(1, 0, -1, "up", AxisDirection.Positive, Axis.Y, new Vec3i(0, 1, 0));
-    public static readonly Direction North = new(2, 3, 2, "north", AxisDirection.Negative, Axis.Z, new Vec3i(0, 0, -1));
-    public static readonly Direction South = new(3, 2, 0, "south", AxisDirection.Positive, Axis.Z, new Vec3i(0, 0, 1));
-    public static readonly Direction West = new(4, 5, 1, "west", AxisDirection.Negative, Axis.X, new Vec3i(-1, 0, 0));
-    public static readonly Direction East = new(5, 4, 3, "east", AxisDirection.Positive, Axis.X, new Vec3i(1, 0, 0));
+    public static readonly Direction Down = new(0, 0, 1, -1, "down", AxisDirection.Negative, Axis.Y, new Vec3i(0, -1, 0));
+    public static readonly Direction Up = new(1, 1, 0, -1, "up", AxisDirection.Positive, Axis.Y, new Vec3i(0, 1, 0));
+    public static readonly Direction North = new(2, 2, 3, 2, "north", AxisDirection.Negative, Axis.Z, new Vec3i(0, 0, -1));
+    public static readonly Direction South = new(3, 3, 2, 0, "south", AxisDirection.Positive, Axis.Z, new Vec3i(0, 0, 1));
+    public static readonly Direction West = new(4, 4, 5, 1, "west", AxisDirection.Negative, Axis.X, new Vec3i(-1, 0, 0));
+    public static readonly Direction East = new(5, 5, 4, 3, "east", AxisDirection.Positive, Axis.X, new Vec3i(1, 0, 0));
 
     // Sorted by 3D data value: same order as the Java enum.
     private static readonly Direction[] By3DData = [Down, Up, North, South, West, East];
@@ -87,6 +87,7 @@ public sealed class Direction
     // Horizontal directions sorted by 2D data value: SOUTH(0), WEST(1), NORTH(2), EAST(3).
     private static readonly Direction[] By2DData = [South, West, North, East];
 
+    private readonly int _ordinal;
     private readonly int _data3d;
     private readonly int _oppositeIndex;
     private readonly int _data2d;
@@ -96,6 +97,7 @@ public sealed class Direction
     private readonly Vec3i _normal;
 
     private Direction(
+        int ordinal,
         int data3d,
         int oppositeIndex,
         int data2d,
@@ -104,6 +106,7 @@ public sealed class Direction
         Axis axis,
         Vec3i normal)
     {
+        _ordinal = ordinal;
         _data3d = data3d;
         _oppositeIndex = oppositeIndex;
         _data2d = data2d;
@@ -112,6 +115,9 @@ public sealed class Direction
         _axisDirection = axisDirection;
         _normal = normal;
     }
+
+    /// <summary>Java enum ordinal: DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5.</summary>
+    public int Ordinal => _ordinal;
 
     public int Get3DDataValue() => _data3d;
 

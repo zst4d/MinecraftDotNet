@@ -1,3 +1,5 @@
+using MinecraftDotNet.Util;
+
 namespace MinecraftDotNet.Core;
 
 /// <summary>
@@ -174,7 +176,7 @@ public class BlockPos : Vec3i
         }
 
         public MutableBlockPos(double x, double y, double z)
-            : this(FloorToInt(x), FloorToInt(y), FloorToInt(z))
+            : this(Mth.Floor(x), Mth.Floor(y), Mth.Floor(z))
         {
         }
 
@@ -199,7 +201,7 @@ public class BlockPos : Vec3i
         }
 
         public MutableBlockPos Set(double x, double y, double z) =>
-            Set(FloorToInt(x), FloorToInt(y), FloorToInt(z));
+            Set(Mth.Floor(x), Mth.Floor(y), Mth.Floor(z));
 
         public MutableBlockPos Set(Vec3i vec)
         {
@@ -285,28 +287,5 @@ public class BlockPos : Vec3i
         // Java Mth.clamp(int, int, int): Math.min(Math.max(value, min), max).
         private static int ClampInt(int value, int minimum, int maximum) =>
             Math.Min(Math.Max(value, minimum), maximum);
-    }
-
-    // Java Mth.floor(double) cast to int: floor, then narrow like the JVM
-    // (saturate to int range, NaN becomes 0).
-    private static int FloorToInt(double value)
-    {
-        double floor = Math.Floor(value);
-        if (double.IsNaN(floor))
-        {
-            return 0;
-        }
-
-        if (floor >= int.MaxValue)
-        {
-            return int.MaxValue;
-        }
-
-        if (floor <= int.MinValue)
-        {
-            return int.MinValue;
-        }
-
-        return (int)floor;
     }
 }
