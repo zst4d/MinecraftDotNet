@@ -149,7 +149,7 @@ public class AxisCycleTests
         foreach (AxisCycle cycle in AxisCycle.Values)
         {
             Assert.Same(cycle, cycle.Inverse().Inverse());
-            foreach (Direction.Axis axis in AxisCycle.AxisValues)
+            foreach (Direction.Axis axis in Direction.Axis.Values)
             {
                 Assert.Same(axis, cycle.Inverse().Cycle(cycle.Cycle(axis)));
             }
@@ -180,9 +180,9 @@ public class AxisCycleTests
         Assert.Same(AxisCycle.None, AxisCycle.Values[0]);
         Assert.Same(AxisCycle.Forward, AxisCycle.Values[1]);
         Assert.Same(AxisCycle.Backward, AxisCycle.Values[2]);
-        Assert.Same(Direction.Axis.X, AxisCycle.AxisValues[0]);
-        Assert.Same(Direction.Axis.Y, AxisCycle.AxisValues[1]);
-        Assert.Same(Direction.Axis.Z, AxisCycle.AxisValues[2]);
+        Assert.Same(Direction.Axis.X, Direction.Axis.Values[0]);
+        Assert.Same(Direction.Axis.Y, Direction.Axis.Values[1]);
+        Assert.Same(Direction.Axis.Z, Direction.Axis.Values[2]);
         Assert.Equal("NONE", AxisCycle.None.ToString());
         Assert.Equal("FORWARD", AxisCycle.Forward.ToString());
         Assert.Equal("BACKWARD", AxisCycle.Backward.ToString());

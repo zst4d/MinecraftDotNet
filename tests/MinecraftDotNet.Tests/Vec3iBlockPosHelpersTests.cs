@@ -61,6 +61,16 @@ public class Vec3iBlockPosHelpersTests
     }
 
     [Fact]
+    public void BlockPos_betweenCornersInDirection_covers_box()
+    {
+        var list = BlockPos.BetweenCornersInDirection(new BlockPos(0, 0, 0), new BlockPos(1, 1, 1), new Vec3(1, 0, 0))
+            .Select(p => p.Immutable()).ToList();
+        Assert.Equal(8, list.Count);
+        Assert.Equal(8, list.Distinct().Count());
+        Assert.Equal(new BlockPos(0, 0, 0), list[0]);
+    }
+
+    [Fact]
     public void BlockPos_randomBetweenClosed_respects_limit_and_range()
     {
         var rand = RandomSource.Create(42);

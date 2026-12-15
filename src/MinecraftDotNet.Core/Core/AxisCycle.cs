@@ -13,8 +13,6 @@ public sealed class AxisCycle
     public static readonly AxisCycle Forward = new("FORWARD");
     public static readonly AxisCycle Backward = new("BACKWARD");
 
-    public static readonly Direction.Axis[] AxisValues = [Direction.Axis.X, Direction.Axis.Y, Direction.Axis.Z];
-
     public static readonly AxisCycle[] Values = [None, Forward, Backward];
 
     private readonly string _name;
@@ -66,10 +64,10 @@ public sealed class AxisCycle
 
         if (ReferenceEquals(this, Forward))
         {
-            return AxisValues[FloorMod(axis.Ordinal + 1, 3)];
+            return Direction.Axis.Values[FloorMod(axis.Ordinal + 1, 3)];
         }
 
-        return AxisValues[FloorMod(axis.Ordinal - 1, 3)];
+        return Direction.Axis.Values[FloorMod(axis.Ordinal - 1, 3)];
     }
 
     public AxisCycle Inverse() =>

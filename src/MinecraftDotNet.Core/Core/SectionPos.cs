@@ -1,4 +1,5 @@
 using MinecraftDotNet.Util;
+using MinecraftDotNet.World.Level;
 
 namespace MinecraftDotNet.Core;
 
@@ -26,10 +27,10 @@ namespace MinecraftDotNet.Core;
 /// <see cref="NullReferenceException"/>.
 /// </para>
 /// <para>
-/// Not ported: <c>STREAM_CODEC</c> and its Netty/ByteBuf codec; chunk, chunk-access and
-/// entity overloads (<c>Of(ChunkPos, int)</c>, <c>BottomOf(ChunkAccess)</c>,
-/// <c>Of(EntityAccess)</c>, <c>Chunk()</c>, <c>SectionToChunk(long)</c>); and
-/// <c>AroundChunk(ChunkPos, int, int, int)</c>, which needs <c>ChunkPos</c>.
+/// Ported additionally: <see cref="Of(ChunkPos, int)"/>, <see cref="Chunk()"/>,
+/// <see cref="SectionToChunk(long)"/> and <see cref="AroundChunk(ChunkPos, int, int, int)"/>.
+/// Not ported: <c>STREAM_CODEC</c> and its Netty/ByteBuf codec; chunk-access and
+/// entity overloads (<c>BottomOf(ChunkAccess)</c>, <c>Of(EntityAccess)</c>).
 /// See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
@@ -82,6 +83,18 @@ public class SectionPos : Vec3i
 
     public static SectionPos Of(long sectionNode) =>
         new(GetX(sectionNode), GetY(sectionNode), GetZ(sectionNode));
+
+    public static SectionPos Of(ChunkPos pos, int sectionY) => new(pos.X, sectionY, pos.Z);
+
+    public ChunkPos Chunk() => new(X, Z);
+
+    public static long SectionToChunk(long sectionNode) =>
+        ChunkPos.Pack(GetX(sectionNode), GetZ(sectionNode));
+
+    public static IEnumerable<SectionPos> AroundChunk(ChunkPos center, int radius, int minSection, int maxSection) =>
+        BetweenClosedStream(
+            unchecked(center.X - radius), minSection, unchecked(center.Z - radius),
+            unchecked(center.X + radius), maxSection, unchecked(center.Z + radius));
 
     public static long Offset(long sectionNode, Direction offset)
     {

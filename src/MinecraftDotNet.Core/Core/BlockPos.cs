@@ -299,6 +299,116 @@ public class BlockPos : Vec3i
             Mth.Floor(box.MinX), Mth.Floor(box.MinY), Mth.Floor(box.MinZ),
             Mth.Floor(box.MaxX), Mth.Floor(box.MaxY), Mth.Floor(box.MaxZ));
 
+    public static IEnumerable<BlockPos> BetweenCornersInDirection(AABB aabb, Vec3 direction)
+    {
+        Vec3 minCorner = aabb.GetMinPosition();
+        Vec3 maxCorner = aabb.GetMaxPosition();
+        return BetweenCornersInDirection(
+            Mth.Floor(minCorner.X), Mth.Floor(minCorner.Y), Mth.Floor(minCorner.Z),
+            Mth.Floor(maxCorner.X), Mth.Floor(maxCorner.Y), Mth.Floor(maxCorner.Z),
+            direction);
+    }
+
+    public static IEnumerable<BlockPos> BetweenCornersInDirection(BlockPos firstCorner, BlockPos secondCorner, Vec3 direction)
+    {
+        ArgumentNullException.ThrowIfNull(firstCorner);
+        ArgumentNullException.ThrowIfNull(secondCorner);
+        return BetweenCornersInDirection(
+            firstCorner.X, firstCorner.Y, firstCorner.Z,
+            secondCorner.X, secondCorner.Y, secondCorner.Z,
+            direction);
+    }
+
+    public static IEnumerable<BlockPos> BetweenCornersInDirection(
+        int firstCornerX, int firstCornerY, int firstCornerZ,
+        int secondCornerX, int secondCornerY, int secondCornerZ,
+        Vec3 direction)
+    {
+        int minCornerX = Math.Min(firstCornerX, secondCornerX);
+        int minCornerY = Math.Min(firstCornerY, secondCornerY);
+        int minCornerZ = Math.Min(firstCornerZ, secondCornerZ);
+        int maxCornerX = Math.Max(firstCornerX, secondCornerX);
+        int maxCornerY = Math.Max(firstCornerY, secondCornerY);
+        int maxCornerZ = Math.Max(firstCornerZ, secondCornerZ);
+        int diffX = unchecked(maxCornerX - minCornerX);
+        int diffY = unchecked(maxCornerY - minCornerY);
+        int diffZ = unchecked(maxCornerZ - minCornerZ);
+        int startCornerX = direction.X >= 0.0 ? minCornerX : maxCornerX;
+        int startCornerY = direction.Y >= 0.0 ? minCornerY : maxCornerY;
+        int startCornerZ = direction.Z >= 0.0 ? minCornerZ : maxCornerZ;
+        // Java Direction.axisStepOrder: |x| < |z| ? YZX : YXZ.
+        IReadOnlyList<Direction.Axis> axes = Direction.AxisStepOrder(direction);
+        Direction.Axis firstVisitAxis = axes[0];
+        Direction.Axis secondVisitAxis = axes[1];
+        Direction.Axis thirdVisitAxis = axes[2];
+        Direction firstVisitDir = direction.Get(firstVisitAxis) >= 0.0 ? firstVisitAxis.GetPositive() : firstVisitAxis.GetNegative();
+        Direction secondVisitDir = direction.Get(secondVisitAxis) >= 0.0 ? secondVisitAxis.GetPositive() : secondVisitAxis.GetNegative();
+        Direction thirdVisitDir = direction.Get(thirdVisitAxis) >= 0.0 ? thirdVisitAxis.GetPositive() : thirdVisitAxis.GetNegative();
+        int firstMax = firstVisitAxis.Choose(diffX, diffY, diffZ);
+        int secondMax = secondVisitAxis.Choose(diffX, diffY, diffZ);
+        int thirdMax = thirdVisitAxis.Choose(diffX, diffY, diffZ);
+        int firstDirX = firstVisitDir.GetStepX();
+        int firstDirY = firstVisitDir.GetStepY();
+        int firstDirZ = firstVisitDir.GetStepZ();
+        int secondDirX = secondVisitDir.GetStepX();
+        int secondDirY = secondVisitDir.GetStepY();
+        int secondDirZ = secondVisitDir.GetStepZ();
+        int thirdDirX = thirdVisitDir.GetStepX();
+        int thirdDirY = thirdVisitDir.GetStepY();
+        int thirdDirZ = thirdVisitDir.GetStepZ();
+        return IterateBetweenCornersInDirection(
+            startCornerX, startCornerY, startCornerZ,
+            firstDirX, firstDirY, firstDirZ, secondDirX, secondDirY, secondDirZ, thirdDirX, thirdDirY, thirdDirZ,
+            firstMax, secondMax, thirdMax);
+
+        static IEnumerable<BlockPos> IterateBetweenCornersInDirection(
+            int startCornerX, int startCornerY, int startCornerZ,
+            int firstDirX, int firstDirY, int firstDirZ,
+            int secondDirX, int secondDirY, int secondDirZ,
+            int thirdDirX, int thirdDirY, int thirdDirZ,
+            int firstMax, int secondMax, int thirdMax)
+        {
+            var cursor = new MutableBlockPos();
+            int firstIndex = 0;
+            int secondIndex = 0;
+            int thirdIndex = 0;
+            bool end = false;
+            while (true)
+            {
+                if (end)
+                {
+                    yield break;
+                }
+
+                cursor.Set(
+                    unchecked(startCornerX + firstDirX * firstIndex + secondDirX * secondIndex + thirdDirX * thirdIndex),
+                    unchecked(startCornerY + firstDirY * firstIndex + secondDirY * secondIndex + thirdDirY * thirdIndex),
+                    unchecked(startCornerZ + firstDirZ * firstIndex + secondDirZ * secondIndex + thirdDirZ * thirdIndex));
+                if (thirdIndex < thirdMax)
+                {
+                    thirdIndex = unchecked(thirdIndex + 1);
+                }
+                else if (secondIndex < secondMax)
+                {
+                    secondIndex = unchecked(secondIndex + 1);
+                    thirdIndex = 0;
+                }
+                else if (firstIndex < firstMax)
+                {
+                    firstIndex = unchecked(firstIndex + 1);
+                    thirdIndex = 0;
+                    secondIndex = 0;
+                }
+                else
+                {
+                    end = true;
+                }
+
+                yield return cursor;
+            }
+        }
+    }
+
     public virtual BlockPos Immutable() => this;
 
     public MutableBlockPos Mutable() => new(X, Y, Z);

@@ -1,3 +1,6 @@
+using System.Globalization;
+using IOPath = System.IO.Path;
+
 namespace MinecraftDotNet.Resources;
 
 /// <summary>
@@ -19,9 +22,11 @@ namespace MinecraftDotNet.Resources;
 /// <see cref="NullReferenceException"/>.
 /// </para>
 /// <para>
+/// <c>resolveAgainst(Path)</c> maps Java <c>java.nio.file.Path</c> resolution to
+/// <see cref="IOPath.GetFullPath(string)"/> string handling: the namespace and path
+/// are joined under the root, normalized, and must stay under the normalized root.
 /// Not yet ported: the DataFixerUpper <c>CODEC</c>, the Netty <c>STREAM_CODEC</c>,
-/// the Brigadier <c>read</c> overloads, <c>resolveAgainst(Path)</c>, and the
-/// <c>withPath(UnaryOperator)</c> overload. See <c>docs/COMPATIBILITY.md</c>.
+/// and the Brigadier <c>read</c> overloads. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
@@ -126,6 +131,37 @@ public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
     {
         ArgumentNullException.ThrowIfNull(newPath);
         return new Identifier(_namespace, AssertValidPath(_namespace, newPath));
+    }
+
+    /// <summary>Java <c>withPath(UnaryOperator)</c>: applies <paramref name="pathFunction"/> to the current path.</summary>
+    public Identifier WithPath(Func<string, string> pathFunction)
+    {
+        ArgumentNullException.ThrowIfNull(pathFunction);
+        return WithPath(pathFunction(_path));
+    }
+
+    /// <summary>
+    /// Resolves this identifier's namespace and path under <paramref name="root"/>,
+    /// normalized. Throws <see cref="InvalidOperationException"/> (Java
+    /// <c>IllegalStateException</c>) when the normalized result escapes the root.
+    /// </summary>
+    public string ResolveAgainst(string root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        string resultingPath = IOPath.GetFullPath(IOPath.Combine(root, _namespace, _path));
+        string normalizedRoot = IOPath.GetFullPath(root);
+        string rootPrefix = normalizedRoot.EndsWith(IOPath.DirectorySeparatorChar)
+            ? normalizedRoot
+            : normalizedRoot + IOPath.DirectorySeparatorChar;
+        if (!resultingPath.StartsWith(rootPrefix, StringComparison.Ordinal)
+            && !string.Equals(resultingPath, normalizedRoot, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Identifier \"{this}\" tried to access path \"{resultingPath}\" from root \"{normalizedRoot}\""));
+        }
+
+        return resultingPath;
     }
 
     public Identifier WithPrefix(string prefix)

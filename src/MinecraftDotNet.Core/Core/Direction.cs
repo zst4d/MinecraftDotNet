@@ -1,4 +1,5 @@
 using MinecraftDotNet.Util;
+using MinecraftDotNet.World.Phys;
 
 namespace MinecraftDotNet.Core;
 
@@ -13,24 +14,38 @@ namespace MinecraftDotNet.Core;
 /// <see cref="GetNearest(Vec3i, Direction?)"/>,
 /// <see cref="GetApproximateNearest(float, float, float)"/>).
 /// Java <c>IllegalStateException</c> becomes <see cref="InvalidOperationException"/>.
-/// Not yet ported: codecs, <c>byName</c>, Y-rotation angle helpers, <c>Plane</c>,
-/// <c>getRotation</c>/<c>rotate(Matrix4fc)</c>, entity helpers, random pickers and
-/// JOML/<c>Vec3</c> overloads. See <c>docs/COMPATIBILITY.md</c>.
+/// Ported additionally: <see cref="ByName(string?)"/>, <see cref="GetYRot(Direction)"/>,
+/// <see cref="ToYRot()"/>, <see cref="FromYRot(double)"/>, <see cref="IsFacingAngle(float)"/>,
+/// <see cref="AxisStepOrder(Vec3)"/>, the <see cref="Plane"/> nested type with its
+/// random helpers, and <see cref="GetRandom(RandomSource)"/> /
+/// <see cref="AllShuffled(RandomSource)"/> (Java <c>Util.getRandom</c> /
+/// <c>Util.shuffledCopy</c> Fisher-Yates order).
+/// Enum arrays: the public <c>Values</c> properties return a clone on each call,
+/// as Java <c>values()</c> returns a fresh array per call. Use <see cref="ValueOf"/>
+/// for the Java enum constant name (for example <c>"UP"</c>); <see cref="ByName(string?)"/>
+/// looks up the serialized name (<c>"up"</c>) instead. As in Java, <see cref="ToString"/>
+/// and <see cref="GetSerializedName"/> return the serialized name, not the enum name.
+/// Not yet ported: codecs, <c>getRotation</c>/<c>rotate(Matrix4fc)</c> (JOML),
+/// entity helpers. See <c>docs/COMPATIBILITY.md</c>.
 /// </remarks>
 public sealed class Direction : Directional, StringRepresentable
 {
     /// <summary>Port of <c>Direction.Axis</c>.</summary>
     public sealed class Axis : StringRepresentable
     {
-        public static readonly Axis X = new("x", 0);
-        public static readonly Axis Y = new("y", 1);
-        public static readonly Axis Z = new("z", 2);
+        public static readonly Axis X = new("X", "x", 0);
+        public static readonly Axis Y = new("Y", "y", 1);
+        public static readonly Axis Z = new("Z", "z", 2);
 
+        private static readonly Axis[] AllValues = [X, Y, Z];
+
+        private readonly string _enumName;
         private readonly string _name;
         private readonly int _ordinal;
 
-        private Axis(string name, int ordinal)
+        private Axis(string enumName, string name, int ordinal)
         {
+            _enumName = enumName;
             _name = name;
             _ordinal = ordinal;
         }
@@ -45,6 +60,34 @@ public sealed class Direction : Directional, StringRepresentable
         public bool IsVertical() => ReferenceEquals(this, Y);
 
         public bool IsHorizontal() => ReferenceEquals(this, X) || ReferenceEquals(this, Z);
+
+        /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
+        public static Axis[] Values => (Axis[])AllValues.Clone();
+
+        public static Axis? ByName(string? name) =>
+            StringRepresentable.ByName(AllValues, name);
+
+        public static Axis ValueOf(string name)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            foreach (Axis axis in AllValues)
+            {
+                if (axis._enumName == name) return axis;
+            }
+            throw new ArgumentException("No enum constant Direction.Axis." + name, nameof(name));
+        }
+
+        public static Axis GetRandom(RandomSource random) => MinecraftDotNet.Util.Util.GetRandom(AllValues, random);
+
+        public Direction.Plane GetPlane() =>
+            ReferenceEquals(this, Y) ? Direction.Plane.Vertical : Direction.Plane.Horizontal;
+
+        public Direction[] GetDirections() => [GetPositive(), GetNegative()];
+
+        public bool Test(Direction? input) => input is not null && ReferenceEquals(input.GetAxis(), this);
+
+        public bool Choose(bool x, bool y, bool z) =>
+            ReferenceEquals(this, X) ? x : ReferenceEquals(this, Y) ? y : z;
 
         public Direction GetPositive() =>
             ReferenceEquals(this, X) ? Direction.East
@@ -93,46 +136,45 @@ public sealed class Direction : Directional, StringRepresentable
         public override string ToString() => _name;
     }
 
-    public static readonly Direction Down = new(0, 0, 1, -1, "down", AxisDirection.Negative, Axis.Y, new Vec3i(0, -1, 0));
-    public static readonly Direction Up = new(1, 1, 0, -1, "up", AxisDirection.Positive, Axis.Y, new Vec3i(0, 1, 0));
-    public static readonly Direction North = new(2, 2, 3, 2, "north", AxisDirection.Negative, Axis.Z, new Vec3i(0, 0, -1));
-    public static readonly Direction South = new(3, 3, 2, 0, "south", AxisDirection.Positive, Axis.Z, new Vec3i(0, 0, 1));
-    public static readonly Direction West = new(4, 4, 5, 1, "west", AxisDirection.Negative, Axis.X, new Vec3i(-1, 0, 0));
-    public static readonly Direction East = new(5, 5, 4, 3, "east", AxisDirection.Positive, Axis.X, new Vec3i(1, 0, 0));
+    public static readonly Direction Down = new(0, 0, 1, -1, "DOWN", "down", AxisDirection.Negative, Axis.Y, new Vec3i(0, -1, 0));
+    public static readonly Direction Up = new(1, 1, 0, -1, "UP", "up", AxisDirection.Positive, Axis.Y, new Vec3i(0, 1, 0));
+    public static readonly Direction North = new(2, 2, 3, 2, "NORTH", "north", AxisDirection.Negative, Axis.Z, new Vec3i(0, 0, -1));
+    public static readonly Direction South = new(3, 3, 2, 0, "SOUTH", "south", AxisDirection.Positive, Axis.Z, new Vec3i(0, 0, 1));
+    public static readonly Direction West = new(4, 4, 5, 1, "WEST", "west", AxisDirection.Negative, Axis.X, new Vec3i(-1, 0, 0));
+    public static readonly Direction East = new(5, 5, 4, 3, "EAST", "east", AxisDirection.Positive, Axis.X, new Vec3i(1, 0, 0));
 
-    // Sorted by 3D data value: same order as the Java enum.
-    private static readonly Direction[] By3DData = [Down, Up, North, South, West, East];
-
-    // Horizontal directions sorted by 2D data value: SOUTH(0), WEST(1), NORTH(2), EAST(3).
+    private static readonly Direction[] AllValues = [Down, Up, North, South, West, East];
+    private static readonly Direction[] By3DData = AllValues;
     private static readonly Direction[] By2DData = [South, West, North, East];
+    private static readonly Axis[] YxzAxisOrder = [Axis.Y, Axis.X, Axis.Z];
+    private static readonly Axis[] YzxAxisOrder = [Axis.Y, Axis.Z, Axis.X];
+
+    /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
+    public static Direction[] Values => (Direction[])AllValues.Clone();
 
     private readonly int _ordinal;
     private readonly int _data3d;
     private readonly int _oppositeIndex;
     private readonly int _data2d;
+    private readonly string _enumName;
     private readonly string _name;
     private readonly Axis _axis;
     private readonly AxisDirection _axisDirection;
     private readonly Vec3i _normal;
+    private readonly Vec3 _normalVec3;
 
-    private Direction(
-        int ordinal,
-        int data3d,
-        int oppositeIndex,
-        int data2d,
-        string name,
-        AxisDirection axisDirection,
-        Axis axis,
-        Vec3i normal)
+    private Direction(int ordinal, int data3d, int oppositeIndex, int data2d, string enumName, string name, AxisDirection axisDirection, Axis axis, Vec3i normal)
     {
         _ordinal = ordinal;
         _data3d = data3d;
         _oppositeIndex = oppositeIndex;
         _data2d = data2d;
+        _enumName = enumName;
         _name = name;
-        _axis = axis;
         _axisDirection = axisDirection;
+        _axis = axis;
         _normal = normal;
+        _normalVec3 = Vec3.AtLowerCornerOf(normal);
     }
 
     /// <summary>Java enum ordinal: DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5.</summary>
@@ -319,6 +361,118 @@ public sealed class Direction : Directional, StringRepresentable
         }
 
         return result;
+    }
+
+    /// <summary>Port of <c>Direction.Plane</c>: the horizontal or vertical set of directions.</summary>
+    public sealed class Plane : IEnumerable<Direction>
+    {
+        public static readonly Plane Horizontal = new([North, East, South, West], [Axis.X, Axis.Z]);
+        public static readonly Plane Vertical = new([Up, Down], [Axis.Y]);
+
+        private static readonly Plane[] AllValues = [Horizontal, Vertical];
+
+        private readonly Direction[] _faces;
+        private readonly Axis[] _axes;
+
+        private Plane(Direction[] faces, Axis[] axes)
+        {
+            _faces = faces;
+            _axes = axes;
+        }
+
+        /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
+        public static Plane[] Values => (Plane[])AllValues.Clone();
+
+        public Direction GetRandomDirection(RandomSource random) => MinecraftDotNet.Util.Util.GetRandom(_faces, random);
+
+        public Axis GetRandomAxis(RandomSource random) => MinecraftDotNet.Util.Util.GetRandom(_axes, random);
+
+        public bool Test(Direction? input) =>
+            input is not null && ReferenceEquals(input.GetAxis().GetPlane(), this);
+
+        public IEnumerator<Direction> GetEnumerator() =>
+            ((IEnumerable<Direction>)_faces).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public IEnumerable<Direction> Stream() => _faces;
+
+        public List<Direction> ShuffledCopy(RandomSource random) => MinecraftDotNet.Util.Util.ShuffledCopy(_faces, random);
+
+        public int Length() => _faces.Length;
+
+        public static Plane ValueOf(string name)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            foreach (Plane plane in AllValues)
+            {
+                if (plane.ToString() == name) return plane;
+            }
+            throw new ArgumentException("No enum constant Direction.Plane." + name, nameof(name));
+        }
+
+        public override string ToString() => ReferenceEquals(this, Horizontal) ? nameof(Horizontal) : nameof(Vertical);
+    }
+
+    public static Direction? ByName(string? name) =>
+        StringRepresentable.ByName(By3DData, name);
+
+    public static Direction ValueOf(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        foreach (Direction d in AllValues)
+        {
+            if (d._enumName == name) return d;
+        }
+        throw new ArgumentException("No enum constant Direction." + name, nameof(name));
+    }
+
+    public static IEnumerable<Direction> Stream() => AllValues;
+
+    public static Direction FromYRot(double yRot) =>
+        From2DDataValue(Mth.Floor(yRot / 90.0 + 0.5) & 3);
+
+    public float ToYRot() => (_data2d & 3) * 90;
+
+    public static float GetYRot(Direction direction)
+    {
+        ArgumentNullException.ThrowIfNull(direction);
+        if (ReferenceEquals(direction, North)) return 180.0F;
+        if (ReferenceEquals(direction, South)) return 0.0F;
+        if (ReferenceEquals(direction, West)) return 90.0F;
+        if (ReferenceEquals(direction, East)) return -90.0F;
+        throw new InvalidOperationException("No y-Rot for vertical axis: " + direction);
+    }
+
+    public Vec3 GetUnitVec3() => _normalVec3;
+
+    public bool IsFacingAngle(float yAngle)
+    {
+        float radians = yAngle * (float)(Math.PI / 180.0);
+        float dx = -Mth.Sin(radians);
+        float dz = Mth.Cos(radians);
+        return _normal.X * dx + _normal.Z * dz > 0.0F;
+    }
+
+    public static IReadOnlyList<Axis> AxisStepOrder(Vec3 movement) =>
+        Math.Abs(movement.X) < Math.Abs(movement.Z) ? YzxAxisOrder : YxzAxisOrder;
+
+    public static Direction GetRandom(RandomSource random) => MinecraftDotNet.Util.Util.GetRandom(AllValues, random);
+
+    public static List<Direction> AllShuffled(RandomSource random) => MinecraftDotNet.Util.Util.ShuffledCopy(AllValues, random);
+
+    public static Direction GetApproximateNearest(Vec3 vec) =>
+        GetApproximateNearest(vec.X, vec.Y, vec.Z);
+
+    public static Direction Get(Direction.AxisDirection axisDirection, Axis axis)
+    {
+        ArgumentNullException.ThrowIfNull(axisDirection);
+        ArgumentNullException.ThrowIfNull(axis);
+        foreach (Direction d in By3DData)
+        {
+            if (ReferenceEquals(d._axisDirection, axisDirection) && ReferenceEquals(d._axis, axis)) return d;
+        }
+        throw new ArgumentException("No such direction: " + axisDirection + " " + axis);
     }
 
     // Java Math.abs(int): negation wraps instead of throwing on int.MinValue.
