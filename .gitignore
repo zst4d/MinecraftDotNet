@@ -1,0 +1,29 @@
+## .NET build output
+[Bb]in/
+[Oo]bj/
+[Ll]ogs/
+
+## IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+## Test and coverage output
+[Tt]est[Rr]esult*/
+coverage/
+coverage.*
+
+## Local game/reference files
+.minecraft/
+run/
+reference/
+assets-local/
+*.jar
+*.dll
+*.pdb
+
+## OS files
+.DS_Store
+Thumbs.db

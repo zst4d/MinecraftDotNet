@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/MinecraftDotNet.Core/MinecraftDotNet.Core.csproj" />
+  <Project Path="src/MinecraftDotNet.Client/MinecraftDotNet.Client.csproj" />
+  <Project Path="src/MinecraftDotNet.Server/MinecraftDotNet.Server.csproj" />
+</Solution>

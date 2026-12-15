@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MinecraftDotNet.Client</AssemblyName>
+    <RootNamespace>MinecraftDotNet.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MinecraftDotNet.Core/MinecraftDotNet.Core.csproj" />
+  </ItemGroup>
+</Project>
