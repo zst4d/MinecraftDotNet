@@ -8,7 +8,7 @@ The project uses the **unobfuscated Minecraft 26.3 Java source as its implementa
 
 - Port Minecraft 26.3 subsystem by subsystem from its unobfuscated Java implementation.
 - Target .NET 10 and C# 14.
-- Keep the initial renderer on **OpenGL**. Vulkan is explicitly out of scope for the initial implementation.
+- Use **Silk.NET** for native client APIs, with OpenGL as the initial graphics backend. Vulkan is explicitly out of scope for the initial implementation.
 - Preserve vanilla world data, resource formats, gameplay behavior, and network compatibility wherever applicable.
 - Measure performance against vanilla instead of assuming the C# port is faster.
 - Keep the codebase modular so client, integrated server, shared game logic, and tests can evolve together.
@@ -18,9 +18,9 @@ The project uses the **unobfuscated Minecraft 26.3 Java source as its implementa
 ```text
 src/
   MinecraftDotNet.Core/    Shared game types and runtime-independent systems
-  MinecraftDotNet.Client/  Client application and OpenGL renderer
+  MinecraftDotNet.Client/  Client application, Silk.NET platform integration, and OpenGL renderer
   MinecraftDotNet.Server/  Dedicated/integrated server entry point
-  MinecraftDotNet.Rendering.OpenGL/  OpenGL rendering backend (planned)
+  MinecraftDotNet.Rendering.OpenGL/  OpenGL rendering backend (planned; implemented with Silk.NET)
 tests/
   MinecraftDotNet.Tests/   Behavioral and compatibility tests (planned)
 docs/
