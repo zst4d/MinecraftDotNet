@@ -241,6 +241,24 @@ public sealed class Direction : Directional, StringRepresentable
     public static Direction From3DDataValue(int data) =>
         By3DData[JavaAbs(data % By3DData.Length)];
 
+    public static Direction FromAxisAndDirection(Axis axis, AxisDirection axisDirection)
+    {
+        ArgumentNullException.ThrowIfNull(axis);
+        ArgumentNullException.ThrowIfNull(axisDirection);
+        bool positive = ReferenceEquals(axisDirection, AxisDirection.Positive);
+        if (ReferenceEquals(axis, Axis.X))
+        {
+            return positive ? East : West;
+        }
+
+        if (ReferenceEquals(axis, Axis.Y))
+        {
+            return positive ? Up : Down;
+        }
+
+        return positive ? South : North;
+    }
+
     public static Direction From2DDataValue(int data) =>
         By2DData[JavaAbs(data % By2DData.Length)];
 
