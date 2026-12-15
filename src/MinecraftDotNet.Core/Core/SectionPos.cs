@@ -11,7 +11,9 @@ namespace MinecraftDotNet.Core;
 /// Ported: constants, factories for integer coordinates, <see cref="BlockPos"/>,
 /// <see cref="Position"/> and packed long nodes; block/section conversions;
 /// section-relative packing; 22/20/22-bit long packing and unpacking; section offsets;
-/// origin and center; and <see cref="AroundAndAtBlockPos(int, int, int, Action{long})"/>
+/// origin and center; stream helpers (<see cref="BlocksInside"/>, <see cref="Cube"/>,
+/// <see cref="BetweenClosedStream"/>) using <see cref="IEnumerable{T}"/> in place of
+/// Java <c>Stream</c>; and <see cref="AroundAndAtBlockPos(int, int, int, Action{long})"/>
 /// using <see cref="Action{T}"/> in place of fastutil <c>LongConsumer</c>.
 /// </para>
 /// <para>
@@ -26,9 +28,8 @@ namespace MinecraftDotNet.Core;
 /// <para>
 /// Not ported: <c>STREAM_CODEC</c> and its Netty/ByteBuf codec; chunk, chunk-access and
 /// entity overloads (<c>Of(ChunkPos, int)</c>, <c>BottomOf(ChunkAccess)</c>,
-/// <c>Of(EntityAccess)</c>, <c>Chunk()</c>, <c>SectionToChunk(long)</c>); and stream
-/// helpers needing <c>Cursor3D</c> or <c>BlockPos</c> iteration (<c>BlocksInside</c>,
-/// <c>Cube</c>, <c>AroundChunk</c>, <c>BetweenClosedStream</c>).
+/// <c>Of(EntityAccess)</c>, <c>Chunk()</c>, <c>SectionToChunk(long)</c>); and
+/// <c>AroundChunk(ChunkPos, int, int, int)</c>, which needs <c>ChunkPos</c>.
 /// See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
@@ -192,6 +193,46 @@ public class SectionPos : Vec3i
         x == 0 && y == 0 && z == 0
             ? this
             : new SectionPos(unchecked(X + x), unchecked(Y + y), unchecked(Z + z));
+
+    public IEnumerable<BlockPos> BlocksInside() =>
+        BlockPos.BetweenClosedStream(
+            MinBlockX(),
+            MinBlockY(),
+            MinBlockZ(),
+            MaxBlockX(),
+            MaxBlockY(),
+            MaxBlockZ());
+
+    public static IEnumerable<SectionPos> Cube(SectionPos center, int radius)
+    {
+        ArgumentNullException.ThrowIfNull(center);
+        int x = center.X;
+        int y = center.Y;
+        int z = center.Z;
+        return BetweenClosedStream(
+            unchecked(x - radius),
+            unchecked(y - radius),
+            unchecked(z - radius),
+            unchecked(x + radius),
+            unchecked(y + radius),
+            unchecked(z + radius));
+    }
+
+    public static IEnumerable<SectionPos> BetweenClosedStream(
+        int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+    {
+        return IterateBetweenClosed(minX, minY, minZ, maxX, maxY, maxZ);
+
+        static IEnumerable<SectionPos> IterateBetweenClosed(
+            int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+        {
+            var cursor = new Cursor3D(minX, minY, minZ, maxX, maxY, maxZ);
+            while (cursor.Advance())
+            {
+                yield return new SectionPos(cursor.NextX(), cursor.NextY(), cursor.NextZ());
+            }
+        }
+    }
 
     public static void AroundAndAtBlockPos(BlockPos blockPos, Action<long> sectionConsumer)
     {

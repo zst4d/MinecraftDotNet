@@ -286,6 +286,53 @@ public class SectionPosTests
     }
 
     [Fact]
+    public void BetweenClosedStream_VisitsSectionsInXFastestYThenZOrder()
+    {
+        Assert.Equal(
+            [
+                SectionPos.Of(0, 0, 0),
+                SectionPos.Of(1, 0, 0),
+                SectionPos.Of(0, 1, 0),
+                SectionPos.Of(1, 1, 0),
+                SectionPos.Of(0, 0, 1),
+                SectionPos.Of(1, 0, 1),
+                SectionPos.Of(0, 1, 1),
+                SectionPos.Of(1, 1, 1),
+            ],
+            SectionPos.BetweenClosedStream(0, 0, 0, 1, 1, 1).ToList());
+    }
+
+    [Fact]
+    public void Cube_Visits3DNeighborhood()
+    {
+        var visited = SectionPos.Cube(SectionPos.Of(1, 2, 3), 1).ToList();
+
+        Assert.Equal(27, visited.Count);
+        Assert.Equal(27, visited.Distinct().Count());
+        Assert.Equal(SectionPos.Of(0, 1, 2), visited[0]);
+        Assert.Equal(SectionPos.Of(2, 3, 4), visited[^1]);
+        Assert.Contains(SectionPos.Of(1, 2, 3), visited);
+
+        var single = SectionPos.Cube(SectionPos.Of(4, 5, 6), 0).ToList();
+        Assert.Equal([SectionPos.Of(4, 5, 6)], single);
+    }
+
+    [Fact]
+    public void BlocksInside_ReturnsWholeSection()
+    {
+        var blocks = new List<(int X, int Y, int Z)>();
+        foreach (BlockPos pos in SectionPos.Of(0, -1, 0).BlocksInside())
+        {
+            blocks.Add((pos.X, pos.Y, pos.Z));
+        }
+
+        Assert.Equal(SectionPos.SectionBlockCount, blocks.Count);
+        Assert.Equal((0, -16, 0), blocks[0]);
+        Assert.Equal((15, -1, 15), blocks[^1]);
+        Assert.Equal(SectionPos.SectionBlockCount, blocks.Distinct().Count());
+    }
+
+    [Fact]
     public void AroundAndAtBlockPos_InsideOneSection_VisitsOnce()
     {
         var visited = new List<long>();
@@ -329,6 +376,7 @@ public class SectionPosTests
         Assert.Throws<ArgumentNullException>(() => SectionPos.AsLong((BlockPos)null!));
         Assert.Throws<ArgumentNullException>(() => SectionPos.SectionRelativePos(null!));
         Assert.Throws<ArgumentNullException>(() => SectionPos.Offset(0L, null!));
+        Assert.Throws<ArgumentNullException>(() => SectionPos.Cube(null!, 1));
         Assert.Throws<ArgumentNullException>(() => SectionPos.AroundAndAtBlockPos((BlockPos)null!, _ => { }));
         Assert.Throws<ArgumentNullException>(() => SectionPos.AroundAndAtBlockPos(0L, null!));
         Assert.Throws<ArgumentNullException>(() => SectionPos.AroundAndAtBlockPos(0, 0, 0, null!));
