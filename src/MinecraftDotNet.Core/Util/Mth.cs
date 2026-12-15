@@ -1,5 +1,6 @@
 using System.Globalization;
 using MinecraftDotNet.Core;
+using MinecraftDotNet.World.Phys;
 
 namespace MinecraftDotNet.Util;
 
@@ -20,15 +21,7 @@ namespace MinecraftDotNet.Util;
 /// <see cref="DivideByZeroException"/>.
 /// </para>
 /// <para>
-/// Not yet ported: methods that need JOML types or <c>invSqrt</c>
-/// (<c>rotationAroundAxis</c>, axis constants), <c>RandomSource</c> helpers
-/// (<c>nextInt</c>, <c>wobble</c>, <c>createInsecureUUID</c>, <c>randomBetween*</c>,
-/// <c>normal</c>), <c>Vec3</c>/<c>AABB</c> helpers (<c>rayIntersectsAABB</c>,
-/// <c>lerp(double, Vec3, Vec3)</c>), <c>outFromOrigin</c> (<c>IntStream</c>),
-/// <c>getInt(String, int)</c> (Apache <c>NumberUtils</c>) and
-/// <c>mulAndTruncate</c> (Apache <c>Fraction</c>).
-/// <c>binarySearch</c> takes a <see cref="Func{T, TResult}"/> in place of
-/// <c>IntPredicate</c>. See <c>docs/COMPATIBILITY.md</c>.
+/// Not yet ported: JOML-dependent helpers (<c>rotationAroundAxis</c>, axis constants).
 /// </para>
 /// </remarks>
 public static class Mth
@@ -680,24 +673,158 @@ public static class Mth
     public static int Quantize(double value, int quantizeResolution) =>
         unchecked(Floor(value / quantizeResolution) * quantizeResolution);
 
+    public static int NextInt(RandomSource random, int minInclusive, int maxInclusive)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return minInclusive >= maxInclusive ? minInclusive : random.NextInt(maxInclusive - minInclusive + 1) + minInclusive;
+    }
+
+    public static float NextFloat(RandomSource random, float min, float max)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return min >= max ? min : random.NextFloat() * (max - min) + min;
+    }
+
+    public static double NextDouble(RandomSource random, double min, double max)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return min >= max ? min : random.NextDouble() * (max - min) + min;
+    }
+
+    public static int RandomBetweenInclusive(RandomSource random, int min, int maxInclusive)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return random.NextInt(maxInclusive - min + 1) + min;
+    }
+
+    public static float RandomBetween(RandomSource random, float min, float maxExclusive)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return random.NextFloat() * (maxExclusive - min) + min;
+    }
+
+    public static float Normal(RandomSource random, float mean, float deviation)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return mean + (float)random.NextGaussian() * deviation;
+    }
+
+    public static double Wobble(double coord) =>
+        coord + (2.0 * RandomSource.CreateThreadLocalInstance(Floor(coord * 3000.0)).NextDouble() - 1.0) * 1.0E-7 / 2.0;
+
+    public static Vec3 Lerp(double alpha, Vec3 p1, Vec3 p2) =>
+        new(Lerp(alpha, p1.X, p2.X), Lerp(alpha, p1.Y, p2.Y), Lerp(alpha, p1.Z, p2.Z));
+
+    public static float InvSqrt(float x) => 1.0F / Sqrt(x);
+
+    public static double InvSqrt(double x) => 1.0 / Math.Sqrt(x);
+
+    public static Guid CreateInsecureUUID(RandomSource random)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        unchecked
+        {
+            long most = random.NextLong() & -61441L | 16384L;
+            long least = random.NextLong() & 4611686018427387903L | long.MinValue;
+            // Java UUID(most,least) bytes are big-endian; .NET Guid fields are little-endian.
+            byte[] bytes = new byte[16];
+            for (int i = 0; i < 8; i++)
+            {
+                bytes[i] = (byte)(most >> (56 - 8 * i));
+                bytes[8 + i] = (byte)(least >> (56 - 8 * i));
+            }
+            // .NET Guid reads first fields little-endian; reverse them so ToString matches Java UUID.
+            (bytes[0], bytes[3]) = (bytes[3], bytes[0]);
+            (bytes[1], bytes[2]) = (bytes[2], bytes[1]);
+            (bytes[4], bytes[5]) = (bytes[5], bytes[4]);
+            (bytes[6], bytes[7]) = (bytes[7], bytes[6]);
+            return new Guid(bytes);
+        }
+    }
+
+    public static bool RayIntersectsAabb(Vec3 rayStart, Vec3 rayDir, AABB aabb)
+    {
+        double centerX = (aabb.MinX + aabb.MaxX) * 0.5;
+        double boxExtentX = (aabb.MaxX - aabb.MinX) * 0.5;
+        double diffX = rayStart.X - centerX;
+        if (Math.Abs(diffX) > boxExtentX && diffX * rayDir.X >= 0.0) return false;
+        double centerY = (aabb.MinY + aabb.MaxY) * 0.5;
+        double boxExtentY = (aabb.MaxY - aabb.MinY) * 0.5;
+        double diffY = rayStart.Y - centerY;
+        if (Math.Abs(diffY) > boxExtentY && diffY * rayDir.Y >= 0.0) return false;
+        double centerZ = (aabb.MinZ + aabb.MaxZ) * 0.5;
+        double boxExtentZ = (aabb.MaxZ - aabb.MinZ) * 0.5;
+        double diffZ = rayStart.Z - centerZ;
+        if (Math.Abs(diffZ) > boxExtentZ && diffZ * rayDir.Z >= 0.0) return false;
+        double andrewWooDiffX = Math.Abs(rayDir.X);
+        double andrewWooDiffY = Math.Abs(rayDir.Y);
+        double andrewWooDiffZ = Math.Abs(rayDir.Z);
+        double f = rayDir.Y * diffZ - rayDir.Z * diffY;
+        if (Math.Abs(f) > boxExtentY * andrewWooDiffZ + boxExtentZ * andrewWooDiffY) return false;
+        f = rayDir.Z * diffX - rayDir.X * diffZ;
+        if (Math.Abs(f) > boxExtentX * andrewWooDiffZ + boxExtentZ * andrewWooDiffX) return false;
+        f = rayDir.X * diffY - rayDir.Y * diffX;
+        return Math.Abs(f) < boxExtentX * andrewWooDiffY + boxExtentY * andrewWooDiffX;
+    }
+
+    public static int GetInt(string? input, int def)
+    {
+        if (input is null) return def;
+        // Apache NumberUtils.toInt: trims, parses int, else float then truncates.
+        string trimmed = input.Trim();
+        if (trimmed.Length == 0) return def;
+        if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i)) return i;
+        if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double d))
+            return DoubleToInt((float)d);
+        return def;
+    }
+
+    public static int MulAndTruncate(int numerator, int denominator, int factor)
+    {
+        if (denominator == 0) throw new DivideByZeroException();
+        return unchecked(numerator * factor / denominator);
+    }
+
+    public static IEnumerable<int> OutFromOrigin(int origin, int lowerBound, int upperBound) =>
+        OutFromOrigin(origin, lowerBound, upperBound, 1);
+
+    public static IEnumerable<int> OutFromOrigin(int origin, int lowerBound, int upperBound, int stepSize)
+    {
+        if (lowerBound > upperBound)
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"upperBound {upperBound} expected to be > lowerBound {lowerBound}"));
+        if (stepSize < 1)
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"step size expected to be >= 1, was {stepSize}"));
+        int clampedOrigin = Clamp(origin, lowerBound, upperBound);
+        return Iterate(clampedOrigin, lowerBound, upperBound, stepSize);
+
+        static IEnumerable<int> Iterate(int clampedOrigin, int lowerBound, int upperBound, int stepSize)
+        {
+            int cursor = clampedOrigin;
+            while (true)
+            {
+                int currentDistance = Abs(unchecked(clampedOrigin - cursor));
+                if (!(unchecked(clampedOrigin - currentDistance) >= lowerBound || unchecked(clampedOrigin + currentDistance) <= upperBound))
+                    yield break;
+                yield return cursor;
+                bool previousWasNegative = cursor <= clampedOrigin;
+                int dist = Abs(unchecked(clampedOrigin - cursor));
+                bool canMovePositive = unchecked(clampedOrigin + dist + stepSize) <= upperBound;
+                if (!previousWasNegative || !canMovePositive)
+                {
+                    int attemptedStep = unchecked(clampedOrigin - dist - (previousWasNegative ? stepSize : 0));
+                    if (attemptedStep >= lowerBound) { cursor = attemptedStep; continue; }
+                }
+                cursor = unchecked(clampedOrigin + dist + stepSize);
+            }
+        }
+    }
+
     private static long FloorDiv(long a, long b)
     {
-        if (b == 0)
-        {
-            throw new DivideByZeroException();
-        }
-
-        if (a == long.MinValue && b == -1)
-        {
-            return long.MinValue;
-        }
-
+        if (b == 0) throw new DivideByZeroException();
+        if (a == long.MinValue && b == -1) return long.MinValue;
         long result = a / b;
-        if ((a ^ b) < 0 && unchecked(result * b) != a)
-        {
-            result--;
-        }
-
+        if ((a ^ b) < 0 && unchecked(result * b) != a) result--;
         return result;
     }
 

@@ -1,5 +1,7 @@
 using MinecraftDotNet.Util;
 using MinecraftDotNet.World.Level.Block;
+using MinecraftDotNet.World.Level.LevelGen.Structure;
+using MinecraftDotNet.World.Phys;
 
 namespace MinecraftDotNet.Core;
 
@@ -30,10 +32,7 @@ namespace MinecraftDotNet.Core;
 /// Iteration reuses one <see cref="MutableBlockPos"/> where Java does.
 /// </para>
 /// <para>
-/// Not yet ported: <c>ClampLocationWithin</c>, <c>Vec3</c>/<c>AABB</c>/<c>BoundingBox</c>
-/// overloads (<c>BetweenClosed</c>, <c>BetweenClosedStream</c>,
-/// <c>BetweenCornersInDirection</c>), <c>RandomInCube</c>/<c>RandomBetweenClosed</c>
-/// (need <c>RandomSource</c>), and codecs. See <c>docs/COMPATIBILITY.md</c>.
+/// Not yet ported: codecs. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public class BlockPos : Vec3i
@@ -224,7 +223,7 @@ public class BlockPos : Vec3i
         return this;
     }
 
-    public BlockPos Cross(Vec3i upVector)
+    public override BlockPos Cross(Vec3i upVector)
     {
         ArgumentNullException.ThrowIfNull(upVector);
         return new BlockPos(
@@ -234,6 +233,71 @@ public class BlockPos : Vec3i
     }
 
     public BlockPos AtY(int y) => new(X, y, Z);
+
+    public Vec3 ClampLocationWithin(Vec3 location) =>
+        new(
+            Mth.Clamp(location.X, X + 1.0E-5F, X + 1.0 - 1.0E-5F),
+            Mth.Clamp(location.Y, Y + 1.0E-5F, Y + 1.0 - 1.0E-5F),
+            Mth.Clamp(location.Z, Z + 1.0E-5F, Z + 1.0 - 1.0E-5F));
+
+    public static IEnumerable<BlockPos> RandomInCube(RandomSource random, int limit, BlockPos center, int sizeToScanInAllDirections)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        ArgumentNullException.ThrowIfNull(center);
+        return RandomBetweenClosed(
+            random, limit,
+            unchecked(center.X - sizeToScanInAllDirections),
+            unchecked(center.Y - sizeToScanInAllDirections),
+            unchecked(center.Z - sizeToScanInAllDirections),
+            unchecked(center.X + sizeToScanInAllDirections),
+            unchecked(center.Y + sizeToScanInAllDirections),
+            unchecked(center.Z + sizeToScanInAllDirections));
+    }
+
+    public static IEnumerable<BlockPos> RandomBetweenClosed(
+        RandomSource random, int limit, int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        int width = unchecked(maxX - minX + 1);
+        int height = unchecked(maxY - minY + 1);
+        int depth = unchecked(maxZ - minZ + 1);
+        return IterateRandomBetweenClosed(random, limit, minX, minY, minZ, width, height, depth);
+
+        static IEnumerable<BlockPos> IterateRandomBetweenClosed(
+            RandomSource random, int limit, int minX, int minY, int minZ, int width, int height, int depth)
+        {
+            var nextPos = new MutableBlockPos();
+            int counter = limit;
+            while (counter > 0)
+            {
+                nextPos.Set(
+                    unchecked(minX + random.NextInt(width)),
+                    unchecked(minY + random.NextInt(height)),
+                    unchecked(minZ + random.NextInt(depth)));
+                counter = unchecked(counter - 1);
+                yield return nextPos;
+            }
+        }
+    }
+
+    public static IEnumerable<BlockPos> BetweenClosed(AABB box) =>
+        BetweenClosed(
+            Containing(box.MinX, box.MinY, box.MinZ),
+            Containing(box.MaxX, box.MaxY, box.MaxZ));
+
+    public static IEnumerable<BlockPos> BetweenClosedStream(BoundingBox boundingBox) =>
+        BetweenClosedStream(
+            Math.Min(boundingBox.MinX, boundingBox.MaxX),
+            Math.Min(boundingBox.MinY, boundingBox.MaxY),
+            Math.Min(boundingBox.MinZ, boundingBox.MaxZ),
+            Math.Max(boundingBox.MinX, boundingBox.MaxX),
+            Math.Max(boundingBox.MinY, boundingBox.MaxY),
+            Math.Max(boundingBox.MinZ, boundingBox.MaxZ));
+
+    public static IEnumerable<BlockPos> BetweenClosedStream(AABB box) =>
+        BetweenClosedStream(
+            Mth.Floor(box.MinX), Mth.Floor(box.MinY), Mth.Floor(box.MinZ),
+            Mth.Floor(box.MaxX), Mth.Floor(box.MaxY), Mth.Floor(box.MaxZ));
 
     public virtual BlockPos Immutable() => this;
 

@@ -1,5 +1,7 @@
 namespace MinecraftDotNet.Core;
 
+using MinecraftDotNet.Util;
+
 /// <summary>
 /// An immutable integer triple <c>(x, y, z)</c>.
 /// Port of the Java 26.3 <c>net.minecraft.core.Vec3i</c>.
@@ -21,8 +23,7 @@ namespace MinecraftDotNet.Core;
 /// <see cref="NullReferenceException"/>.
 /// </para>
 /// <para>
-/// Not yet ported: codecs, distance helpers, <c>cross</c>, <c>closerThan</c>
-/// and JOML interop. See <c>docs/COMPATIBILITY.md</c>.
+/// Not yet ported: codecs and JOML interop. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public class Vec3i : IEquatable<Vec3i>, IComparable<Vec3i>
@@ -148,6 +149,101 @@ public class Vec3i : IEquatable<Vec3i>, IComparable<Vec3i>
     {
         ArgumentNullException.ThrowIfNull(axis);
         return axis.Choose(X, Y, Z);
+    }
+
+    public virtual Vec3i Cross(Vec3i upVector)
+    {
+        ArgumentNullException.ThrowIfNull(upVector);
+        return new Vec3i(
+            unchecked(Y * upVector.Z - Z * upVector.Y),
+            unchecked(Z * upVector.X - X * upVector.Z),
+            unchecked(X * upVector.Y - Y * upVector.X));
+    }
+
+    public bool CloserThan(Vec3i pos, double distance)
+    {
+        ArgumentNullException.ThrowIfNull(pos);
+        return DistSqr(pos) < Mth.Square(distance);
+    }
+
+    public bool CloserToCenterThan(Position pos, double distance)
+    {
+        ArgumentNullException.ThrowIfNull(pos);
+        return DistToCenterSqr(pos) < Mth.Square(distance);
+    }
+
+    public double DistSqr(Vec3i pos)
+    {
+        ArgumentNullException.ThrowIfNull(pos);
+        return DistToLowCornerSqr(pos.X, pos.Y, pos.Z);
+    }
+
+    public double DistToCenterSqr(Position pos)
+    {
+        ArgumentNullException.ThrowIfNull(pos);
+        return DistToCenterSqr(pos.X, pos.Y, pos.Z);
+    }
+
+    public double DistToCenterSqr(double x, double y, double z)
+    {
+        double dx = X + 0.5 - x;
+        double dy = Y + 0.5 - y;
+        double dz = Z + 0.5 - z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    public double DistToLowCornerSqr(double x, double y, double z)
+    {
+        double dx = X - x;
+        double dy = Y - y;
+        double dz = Z - z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    public int DistManhattan(Vec3i pos)
+    {
+        ArgumentNullException.ThrowIfNull(pos);
+        // Java 26.3 widens each Math.abs(int) result to float before summing.
+        // Mth.Abs preserves the int.MinValue wrap instead of overflowing.
+        float xd = Mth.Abs(unchecked(pos.X - X));
+        float yd = Mth.Abs(unchecked(pos.Y - Y));
+        float zd = Mth.Abs(unchecked(pos.Z - Z));
+        return (int)(xd + yd + zd);
+    }
+
+    public int DistChessboard(Vec3i pos)
+    {
+        ArgumentNullException.ThrowIfNull(pos);
+        int xd = Mth.Abs(unchecked(X - pos.X));
+        int yd = Mth.Abs(unchecked(Y - pos.Y));
+        int zd = Mth.Abs(unchecked(Z - pos.Z));
+        return Math.Max(Math.Max(xd, yd), zd);
+    }
+
+    public bool DiffersHorizontally(Vec3i pos)
+    {
+        ArgumentNullException.ThrowIfNull(pos);
+        return X != pos.X || Z != pos.Z;
+    }
+
+    /// <summary>
+    /// Returns an immutable copy of this position.
+    /// Java returns a JOML <c>Vector3i</c>; <see cref="BlockPos.MutableBlockPos"/> is
+    /// the closest mutable C# counterpart, so a new one is created per call.
+    /// </summary>
+    public MutableVec3 ToMutable() => new(X, Y, Z);
+
+    /// <summary>A mutable integer triple; the C# counterpart of JOML <c>Vector3i</c>.</summary>
+    public class MutableVec3 : Vec3i
+    {
+        public MutableVec3(int x, int y, int z)
+            : base(x, y, z)
+        {
+        }
+
+        public new MutableVec3 SetX(int x) { base.SetX(x); return this; }
+        public new MutableVec3 SetY(int y) { base.SetY(y); return this; }
+        public new MutableVec3 SetZ(int z) { base.SetZ(z); return this; }
     }
 
     public virtual bool Equals(Vec3i? other) =>
