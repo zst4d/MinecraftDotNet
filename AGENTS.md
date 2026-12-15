@@ -71,6 +71,9 @@ Do not guess at target-version behavior when the 26.3 reference is available. Do
 - If a command cannot be run in the available environment, say so explicitly; do not claim it passed.
 - Review the final diff for accidental source/assets, generated files, secrets, and unrelated changes.
 
+## Classes
+- Classes will be referenced as com.mdn.(class) this is a recreation of minecrafts com.mojang.(class).
+
 ## Documentation
 
 - Keep architecture decisions in [architecture.md](architecture.md).
