@@ -1,6 +1,7 @@
 using System.Globalization;
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Util;
+using MinecraftDotNet.World.Level.Block;
 using Xunit;
 
 namespace MinecraftDotNet.Tests;
@@ -30,6 +31,13 @@ public class StringRepresentableTests
         { FrontAndTop.EastUp, "east_up" },
         { FrontAndTop.NorthUp, "north_up" },
         { FrontAndTop.SouthUp, "south_up" },
+        { Rotation.None, "none" },
+        { Rotation.Clockwise90, "clockwise_90" },
+        { Rotation.Clockwise180, "180" },
+        { Rotation.CounterClockwise90, "counterclockwise_90" },
+        { Mirror.None, "none" },
+        { Mirror.LeftRight, "left_right" },
+        { Mirror.FrontBack, "front_back" },
     };
 
     [Theory]
