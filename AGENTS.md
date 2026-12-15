@@ -10,7 +10,7 @@
 
 ## Non-negotiable technical constraints
 
-- **OpenGL first. Do not introduce Vulkan** in the initial implementation.
+- **Use Silk.NET for client-side native API bindings. OpenGL through `Silk.NET.OpenGL` is the initial graphics backend; use `Silk.NET.Windowing` and `Silk.NET.Input` for window and input integration. Do not introduce Vulkan** in the initial implementation.
 - Preserve vanilla 26.3 behavior and compatibility wherever intended.
 - Keep shared game logic independent of client rendering and platform APIs.
 - Do not add large dependencies or new architectural layers without a concrete need.
