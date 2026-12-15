@@ -40,7 +40,7 @@ Mojang/Microsoft game source, assets, sounds, and other proprietary content are 
 ## Build
 
 ```bash
-dotnet build MinecraftDotNet.sln
+dotnet build MinecraftDotNet.slnx
 ```
 
 The initial commit establishes the solution structure and project conventions. Game systems will be ported incrementally; this is not yet a playable client.
