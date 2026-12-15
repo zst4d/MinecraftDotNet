@@ -314,17 +314,6 @@ public class BlockPosTests
 /// </summary>
 public class DirectionTests
 {
-    private static Direction Named(string name) => name switch
-    {
-        "down" => Direction.Down,
-        "up" => Direction.Up,
-        "north" => Direction.North,
-        "south" => Direction.South,
-        "west" => Direction.West,
-        "east" => Direction.East,
-        _ => throw new ArgumentOutOfRangeException(nameof(name)),
-    };
-
     [Theory]
     [InlineData("down", 0, -1, 0, 0, -1, "y")]
     [InlineData("up", 0, 1, 0, 1, -1, "y")]
@@ -335,7 +324,7 @@ public class DirectionTests
     public void Values_MatchJavaTable(
         string name, int stepX, int stepY, int stepZ, int data3d, int data2d, string axisName)
     {
-        Direction d = Named(name);
+        Direction d = DirectionTestData.Named(name);
         Assert.Equal(stepX, d.GetStepX());
         Assert.Equal(stepY, d.GetStepY());
         Assert.Equal(stepZ, d.GetStepZ());
@@ -355,7 +344,7 @@ public class DirectionTests
     [InlineData("east", "west")]
     public void Opposite_IsMirrored(string name, string expected)
     {
-        Assert.Same(Named(expected), Named(name).GetOpposite());
+        Assert.Same(DirectionTestData.Named(expected), DirectionTestData.Named(name).GetOpposite());
     }
 
     [Fact]

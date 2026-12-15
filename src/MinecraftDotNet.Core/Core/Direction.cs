@@ -7,30 +7,40 @@ namespace MinecraftDotNet.Core;
 /// Partial port of the Java 26.3 <c>net.minecraft.core.Direction</c>.
 /// </summary>
 /// <remarks>
-/// Only the direction values, step vectors, axes, opposite pairs and data values
-/// used by <see cref="Vec3i"/> and <see cref="BlockPos"/> are ported.
-/// Not yet ported: codecs, rotation helpers, nearest-direction lookups, planes,
-/// entity helpers and JOML/vector interop. See <c>docs/COMPATIBILITY.md</c>.
+/// Ported: the six values, step vectors, axes, opposite pairs, 3D/2D data values,
+/// clockwise and counter-clockwise turns (around Y, or around a given axis), and
+/// nearest-direction lookups (<see cref="GetNearest(int, int, int, Direction?)"/>,
+/// <see cref="GetNearest(Vec3i, Direction?)"/>,
+/// <see cref="GetApproximateNearest(float, float, float)"/>).
+/// Java <c>IllegalStateException</c> becomes <see cref="InvalidOperationException"/>.
+/// Not yet ported: codecs, <c>byName</c>, Y-rotation angle helpers, <c>Plane</c>,
+/// <c>getRotation</c>/<c>rotate(Matrix4fc)</c>, entity helpers, random pickers and
+/// JOML/<c>Vec3</c> overloads. See <c>docs/COMPATIBILITY.md</c>.
 /// </remarks>
 public sealed class Direction : Directional, StringRepresentable
 {
     /// <summary>Port of <c>Direction.Axis</c>.</summary>
     public sealed class Axis : StringRepresentable
     {
-        public static readonly Axis X = new("x");
-        public static readonly Axis Y = new("y");
-        public static readonly Axis Z = new("z");
+        public static readonly Axis X = new("x", 0);
+        public static readonly Axis Y = new("y", 1);
+        public static readonly Axis Z = new("z", 2);
 
         private readonly string _name;
+        private readonly int _ordinal;
 
-        private Axis(string name)
+        private Axis(string name, int ordinal)
         {
             _name = name;
+            _ordinal = ordinal;
         }
 
         public string GetName() => _name;
 
         public string GetSerializedName() => _name;
+
+        /// <summary>Java enum ordinal: X = 0, Y = 1, Z = 2.</summary>
+        public int Ordinal => _ordinal;
 
         public bool IsVertical() => ReferenceEquals(this, Y);
 
@@ -47,6 +57,11 @@ public sealed class Direction : Directional, StringRepresentable
             : Direction.North;
 
         public int Choose(int x, int y, int z) =>
+            ReferenceEquals(this, X) ? x
+            : ReferenceEquals(this, Y) ? y
+            : z;
+
+        public double Choose(double x, double y, double z) =>
             ReferenceEquals(this, X) ? x
             : ReferenceEquals(this, Y) ? y
             : z;
@@ -131,6 +146,80 @@ public sealed class Direction : Directional, StringRepresentable
 
     public Direction GetOpposite() => From3DDataValue(_oppositeIndex);
 
+    public Direction GetClockWise(Axis axis)
+    {
+        ArgumentNullException.ThrowIfNull(axis);
+        if (ReferenceEquals(axis, Axis.X))
+        {
+            return !ReferenceEquals(this, West) && !ReferenceEquals(this, East) ? GetClockWiseX() : this;
+        }
+
+        if (ReferenceEquals(axis, Axis.Y))
+        {
+            return !ReferenceEquals(this, Up) && !ReferenceEquals(this, Down) ? GetClockWise() : this;
+        }
+
+        return !ReferenceEquals(this, North) && !ReferenceEquals(this, South) ? GetClockWiseZ() : this;
+    }
+
+    public Direction GetCounterClockWise(Axis axis)
+    {
+        ArgumentNullException.ThrowIfNull(axis);
+        if (ReferenceEquals(axis, Axis.X))
+        {
+            return !ReferenceEquals(this, West) && !ReferenceEquals(this, East) ? GetCounterClockWiseX() : this;
+        }
+
+        if (ReferenceEquals(axis, Axis.Y))
+        {
+            return !ReferenceEquals(this, Up) && !ReferenceEquals(this, Down) ? GetCounterClockWise() : this;
+        }
+
+        return !ReferenceEquals(this, North) && !ReferenceEquals(this, South) ? GetCounterClockWiseZ() : this;
+    }
+
+    public Direction GetClockWise() =>
+        ReferenceEquals(this, North) ? East
+        : ReferenceEquals(this, South) ? West
+        : ReferenceEquals(this, West) ? North
+        : ReferenceEquals(this, East) ? South
+        : throw new InvalidOperationException("Unable to get Y-rotated facing of " + this);
+
+    public Direction GetCounterClockWise() =>
+        ReferenceEquals(this, North) ? West
+        : ReferenceEquals(this, South) ? East
+        : ReferenceEquals(this, West) ? South
+        : ReferenceEquals(this, East) ? North
+        : throw new InvalidOperationException("Unable to get CCW facing of " + this);
+
+    private Direction GetClockWiseX() =>
+        ReferenceEquals(this, Down) ? South
+        : ReferenceEquals(this, Up) ? North
+        : ReferenceEquals(this, North) ? Down
+        : ReferenceEquals(this, South) ? Up
+        : throw new InvalidOperationException("Unable to get X-rotated facing of " + this);
+
+    private Direction GetCounterClockWiseX() =>
+        ReferenceEquals(this, Down) ? North
+        : ReferenceEquals(this, Up) ? South
+        : ReferenceEquals(this, North) ? Up
+        : ReferenceEquals(this, South) ? Down
+        : throw new InvalidOperationException("Unable to get X-rotated facing of " + this);
+
+    private Direction GetClockWiseZ() =>
+        ReferenceEquals(this, Down) ? West
+        : ReferenceEquals(this, Up) ? East
+        : ReferenceEquals(this, West) ? Up
+        : ReferenceEquals(this, East) ? Down
+        : throw new InvalidOperationException("Unable to get Z-rotated facing of " + this);
+
+    private Direction GetCounterClockWiseZ() =>
+        ReferenceEquals(this, Down) ? East
+        : ReferenceEquals(this, Up) ? West
+        : ReferenceEquals(this, West) ? Down
+        : ReferenceEquals(this, East) ? Up
+        : throw new InvalidOperationException("Unable to get Z-rotated facing of " + this);
+
     public Axis GetAxis() => _axis;
 
     public string GetName() => _name;
@@ -150,11 +239,70 @@ public sealed class Direction : Directional, StringRepresentable
     public override string ToString() => _name;
 
     public static Direction From3DDataValue(int data) =>
-        By3DData[MthAbs(data % By3DData.Length)];
+        By3DData[JavaAbs(data % By3DData.Length)];
 
     public static Direction From2DDataValue(int data) =>
-        By2DData[MthAbs(data % By2DData.Length)];
+        By2DData[JavaAbs(data % By2DData.Length)];
 
-    // Mth.abs in Java: negation wraps instead of throwing on int.MinValue.
-    private static int MthAbs(int value) => value < 0 ? unchecked(-value) : value;
+    /// <summary>
+    /// Returns the direction along the axis with the strictly largest absolute
+    /// component, or <paramref name="orElse"/> when there is no strict winner.
+    /// </summary>
+    public static Direction? GetNearest(int x, int y, int z, Direction? orElse)
+    {
+        int absX = JavaAbs(x);
+        int absY = JavaAbs(y);
+        int absZ = JavaAbs(z);
+        if (absX > absZ && absX > absY)
+        {
+            return x < 0 ? West : East;
+        }
+
+        if (absZ > absX && absZ > absY)
+        {
+            return z < 0 ? North : South;
+        }
+
+        if (absY > absX && absY > absZ)
+        {
+            return y < 0 ? Down : Up;
+        }
+
+        return orElse;
+    }
+
+    public static Direction? GetNearest(Vec3i vec, Direction? orElse)
+    {
+        ArgumentNullException.ThrowIfNull(vec);
+        return GetNearest(vec.X, vec.Y, vec.Z, orElse);
+    }
+
+    public static Direction GetApproximateNearest(double dx, double dy, double dz) =>
+        GetApproximateNearest((float)dx, (float)dy, (float)dz);
+
+    /// <summary>
+    /// Picks the direction with the highest dot product against the vector.
+    /// Ties keep the first direction in Java enum order (DOWN, UP, NORTH, SOUTH,
+    /// WEST, EAST). If no dot product exceeds <c>float.Epsilon</c>
+    /// (Java <c>Float.MIN_VALUE</c>), the result is NORTH.
+    /// </summary>
+    public static Direction GetApproximateNearest(float dx, float dy, float dz)
+    {
+        Direction result = North;
+        float highestDot = float.Epsilon;
+        foreach (Direction direction in By3DData)
+        {
+            float dot = dx * direction.GetStepX() + dy * direction.GetStepY() + dz * direction.GetStepZ();
+            if (dot > highestDot)
+            {
+                highestDot = dot;
+                result = direction;
+            }
+        }
+
+        return result;
+    }
+
+    // Java Math.abs(int): negation wraps instead of throwing on int.MinValue.
+    private static int JavaAbs(int value) => value < 0 ? unchecked(-value) : value;
 }
