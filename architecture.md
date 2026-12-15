@@ -81,11 +81,13 @@ Core owns authoritative, renderer-independent game concepts:
 
 Preserve vanilla-relevant numeric widths, signedness, ordering, default values, and serialization details. Do not change data representations until compatibility tests exist.
 
-## Client and rendering
+## Client platform and rendering
 
-**OpenGL is the initial graphics backend. Vulkan is out of scope for the initial implementation.**
+**Silk.NET is the client-side native API layer**, filling a role similar to LWJGL in the Java edition. Use its .NET bindings for the native APIs the client needs rather than writing custom P/Invoke bindings for those APIs.
 
-Port the 26.3 rendering behavior and pipeline in stages. Keep graphics API calls on the appropriate render thread and isolate GPU resources from shared game state. Chunk meshing and upload should have explicit ownership and synchronization; avoid hidden cross-thread mutation.
+The initial graphics backend is **OpenGL through `Silk.NET.OpenGL`**. Use `Silk.NET.Windowing` for window/context lifecycle and `Silk.NET.Input` for input devices. Select and configure a concrete windowing backend deliberately when the client bootstrap is implemented. Vulkan is out of scope for the initial implementation; do not add Vulkan packages or code paths just because Silk.NET provides them.
+
+Port the 26.3 rendering behavior and pipeline in stages, using Silk.NET's OpenGL bindings as the API surface. Keep graphics API calls on the appropriate render thread and isolate GPU resources from shared game state. Chunk meshing and upload should have explicit ownership and synchronization; avoid hidden cross-thread mutation.
 
 Do not introduce a replacement renderer or new rendering architecture merely because it seems more modern. First understand and port the target version's actual pipeline. A future backend abstraction is acceptable only when it solves a concrete need and does not distort the initial OpenGL port.
 
