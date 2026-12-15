@@ -1,3 +1,5 @@
+using MinecraftDotNet.Util;
+
 namespace MinecraftDotNet.Core;
 
 /// <summary>
@@ -10,10 +12,10 @@ namespace MinecraftDotNet.Core;
 /// Not yet ported: codecs, rotation helpers, nearest-direction lookups, planes,
 /// entity helpers and JOML/vector interop. See <c>docs/COMPATIBILITY.md</c>.
 /// </remarks>
-public sealed class Direction : Directional
+public sealed class Direction : Directional, StringRepresentable
 {
     /// <summary>Port of <c>Direction.Axis</c>.</summary>
-    public sealed class Axis
+    public sealed class Axis : StringRepresentable
     {
         public static readonly Axis X = new("x");
         public static readonly Axis Y = new("y");
@@ -27,6 +29,8 @@ public sealed class Direction : Directional
         }
 
         public string GetName() => _name;
+
+        public string GetSerializedName() => _name;
 
         public bool IsVertical() => ReferenceEquals(this, Y);
 
@@ -130,6 +134,8 @@ public sealed class Direction : Directional
     public Axis GetAxis() => _axis;
 
     public string GetName() => _name;
+
+    public string GetSerializedName() => _name;
 
     public int GetStepX() => _normal.X;
 

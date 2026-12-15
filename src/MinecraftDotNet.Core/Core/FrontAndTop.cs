@@ -1,3 +1,5 @@
+using MinecraftDotNet.Util;
+
 namespace MinecraftDotNet.Core;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace MinecraftDotNet.Core;
 /// <see cref="FromFrontAndTop"/> returns <c>null</c> for a pair that does not
 /// describe a valid front/top combination, as the Java lookup table does.
 /// </remarks>
-public sealed class FrontAndTop
+public sealed class FrontAndTop : StringRepresentable
 {
     public static readonly FrontAndTop DownEast = new("DOWN_EAST", "down_east", Direction.Down, Direction.East);
     public static readonly FrontAndTop DownNorth = new("DOWN_NORTH", "down_north", Direction.Down, Direction.North);
