@@ -85,7 +85,9 @@ Preserve vanilla-relevant numeric widths, signedness, ordering, default values, 
 
 **Silk.NET is the client-side native API layer**, filling a role similar to LWJGL in the Java edition. Use its .NET bindings for the native APIs the client needs rather than writing custom P/Invoke bindings for those APIs.
 
-The initial graphics backend is **OpenGL through `Silk.NET.OpenGL`**. Use `Silk.NET.Windowing` for window/context lifecycle and `Silk.NET.Input` for input devices. Select and configure a concrete windowing backend deliberately when the client bootstrap is implemented. Vulkan is out of scope for the initial implementation; do not add Vulkan packages or code paths just because Silk.NET provides them.
+**Decision (2026-12-15): the game window uses SDL3 through `SDL3-CS` (version 3.4.20), not `Silk.NET.Windowing`.** Java 26.3 creates its window with SDL3 (see `com/mojang/blaze3d/platform/Window`), so SDL3 here matches the reference window lifecycle, events, and OpenGL surface creation. The window code lives in `MinecraftDotNet.Client/Platform` (`ClientWindow`, `WindowEventHandler`, `WindowSizeRules`) and must stay free of game rules. Silk.NET Windowing/Input packages were removed from the client project. OpenGL stays on `Silk.NET.OpenGL` for now; attach its context to the SDL window in the rendering slice. Input later goes through SDL events (as Java does) unless a concrete need appears.
+
+The initial graphics backend is **OpenGL through `Silk.NET.OpenGL`**. Vulkan is out of scope for the initial implementation; do not add Vulkan packages or code paths just because Silk.NET provides them.
 
 Port the 26.3 rendering behavior and pipeline in stages, using Silk.NET's OpenGL bindings as the API surface. Keep graphics API calls on the appropriate render thread and isolate GPU resources from shared game state. Chunk meshing and upload should have explicit ownership and synchronization; avoid hidden cross-thread mutation.
 

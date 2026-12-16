@@ -10,7 +10,7 @@
 
 ## Non-negotiable technical constraints
 
-- **Use Silk.NET for client-side native API bindings. OpenGL through `Silk.NET.OpenGL` is the initial graphics backend; use `Silk.NET.Windowing` and `Silk.NET.Input` for window and input integration. Do not introduce Vulkan** in the initial implementation.
+- **Use Silk.NET for client-side native API bindings, with one exception.** The game window uses **SDL3 through `SDL3-CS`** (not `Silk.NET.Windowing`), because Java 26.3 creates its window with SDL3; see the decision in [architecture.md](architecture.md). Input later goes through SDL events, as Java does, unless a concrete need appears. OpenGL through `Silk.NET.OpenGL` is the initial graphics backend. **Do not introduce Vulkan** in the initial implementation.
 - Preserve vanilla 26.3 behavior and compatibility wherever intended.
 - Keep shared game logic independent of client rendering and platform APIs.
 - Do not add large dependencies or new architectural layers without a concrete need.

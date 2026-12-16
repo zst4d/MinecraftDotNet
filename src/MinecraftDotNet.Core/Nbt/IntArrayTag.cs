@@ -1,0 +1,119 @@
+namespace MinecraftDotNet.Nbt;
+
+/// <summary>The int array tag, id 11. Mutable, as in Java.</summary>
+/// <remarks>
+/// Port of the Java 26.3 <c>net.minecraft.nbt.IntArrayTag</c>. The constructor takes
+/// ownership of the array reference, and <see cref="GetAsIntArray"/> returns it
+/// directly, exactly as Java does.
+/// </remarks>
+public sealed class IntArrayTag : CollectionTag, IEquatable<IntArrayTag>
+{
+    public static readonly TagType Type = new(Tag.TagIntArray, "INT[]", "TAG_Int_Array");
+
+    private int[] _data;
+
+    public IntArrayTag(int[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        _data = data;
+    }
+
+    public sbyte GetId() => Tag.TagIntArray;
+
+    public new TagType GetType() => Type;
+
+    public Tag Copy() => new IntArrayTag((int[])_data.Clone());
+
+    public int SizeInBytes() => 24 + 4 * _data.Length;
+
+    public void Accept(TagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        visitor.VisitIntArray(this);
+    }
+
+    /// <summary>The backing array. Java returns the live reference, not a copy.</summary>
+    public int[] GetAsIntArray() => _data;
+
+    int[]? Tag.AsIntArray() => _data;
+
+    public int Size() => _data.Length;
+
+    public IntTag Get(int index) => IntTag.ValueOf(_data[index]);
+
+    Tag CollectionTag.Get(int index) => Get(index);
+
+    public bool SetTag(int index, Tag tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        if (tag is NumericTag numeric)
+        {
+            _data[index] = numeric.IntValue();
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool AddTag(int index, Tag tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        if (tag is NumericTag numeric)
+        {
+            _data = Insert(_data, index, numeric.IntValue());
+            return true;
+        }
+
+        return false;
+    }
+
+    public IntTag Remove(int index)
+    {
+        int prev = _data[index];
+        _data = RemoveAt(_data, index);
+        return IntTag.ValueOf(prev);
+    }
+
+    Tag CollectionTag.Remove(int index) => Remove(index);
+
+    public void Clear() => _data = [];
+
+    public bool Equals(IntArrayTag? other) =>
+        other is not null && _data.AsSpan().SequenceEqual(other._data);
+
+    public override bool Equals(object? obj) => Equals(obj as IntArrayTag);
+
+    public override int GetHashCode()
+    {
+        // Java Arrays.hashCode(int[]): result = 1; result = 31*result + element.
+        unchecked
+        {
+            int hash = 1;
+            foreach (int v in _data)
+            {
+                hash = 31 * hash + v;
+            }
+
+            return hash;
+        }
+    }
+
+    public override string ToString() => SnbtPrinter.Print(this);
+
+    private static int[] Insert(int[] data, int index, int value)
+    {
+        var result = new int[data.Length + 1];
+        Array.Copy(data, 0, result, 0, index);
+        result[index] = value;
+        Array.Copy(data, index, result, index + 1, data.Length - index);
+        return result;
+    }
+
+    private static int[] RemoveAt(int[] data, int index)
+    {
+        var result = new int[data.Length - 1];
+        Array.Copy(data, 0, result, 0, index);
+        Array.Copy(data, index + 1, result, index, data.Length - index - 1);
+        return result;
+    }
+}
