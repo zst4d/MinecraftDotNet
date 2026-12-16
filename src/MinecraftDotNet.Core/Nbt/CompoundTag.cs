@@ -1,3 +1,5 @@
+using MinecraftDotNet.Serialization;
+
 namespace MinecraftDotNet.Nbt;
 
 /// <summary>
@@ -11,13 +13,27 @@ namespace MinecraftDotNet.Nbt;
 /// numeric rules as Java.
 /// </para>
 /// <para>
-/// Not yet ported: the codec methods (<c>Store</c> / <c>Read</c> and the
-/// <c>CODEC</c> field). They need the Phase 4 codec types.
+/// Codec methods (<c>Store</c> / <c>Read</c>) and <see cref="Codec"/> are ported.
 /// </para>
 /// </remarks>
 public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
 {
     public static readonly TagType Type = new(Tag.TagCompound, "COMPOUND", "TAG_Compound", Load, Parse, Skip);
+
+    public static readonly Codec<CompoundTag> Codec = global::MinecraftDotNet.Serialization.Codec.Passthrough.ComapFlatMap(
+        dynamic =>
+        {
+            Tag tag = dynamic.Convert(NbtOps.Instance).Value;
+            if (tag is CompoundTag compound)
+            {
+                return ReferenceEquals(compound, dynamic.Value)
+                    ? DataResult<CompoundTag>.Success(compound.Copy())
+                    : DataResult<CompoundTag>.Success(compound);
+            }
+
+            return DataResult<CompoundTag>.Error(() => $"Not a compound tag: {tag}");
+        },
+        compound => new Dynamic<Tag>(NbtOps.Instance, compound.Copy()));
 
     private const int SelfSizeInBytes = 48;
     private const int MapEntrySizeInBytes = 36;
@@ -270,6 +286,54 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
 
     internal CompoundTag ShallowCopy() =>
         new(new Dictionary<string, Tag>(_tags, StringComparer.Ordinal));
+
+    public void Store<T>(string name, Codec<T> codec, T value) =>
+        Store(name, codec, NbtOps.Instance, value);
+
+    public void StoreNullable<T>(string name, Codec<T> codec, T? value)
+    {
+        if (value is not null)
+        {
+            Store(name, codec, value);
+        }
+    }
+
+    public void Store<T>(string name, Codec<T> codec, DynamicOps<Tag> ops, T value) =>
+        Put(name, codec.EncodeStart(ops, value).GetOrThrow());
+
+    public void StoreNullable<T>(string name, Codec<T> codec, DynamicOps<Tag> ops, T? value)
+    {
+        if (value is not null)
+        {
+            Store(name, codec, ops, value);
+        }
+    }
+
+    public void Store<T>(MapCodec<T> codec, T value) =>
+        Store(codec, NbtOps.Instance, value);
+
+    public void Store<T>(MapCodec<T> codec, DynamicOps<Tag> ops, T value) =>
+        Merge((CompoundTag)codec.EncodeStart(ops, value).GetOrThrow());
+
+    public T? Read<T>(string name, Codec<T> codec) =>
+        Read(name, codec, NbtOps.Instance);
+
+    public T? Read<T>(string name, Codec<T> codec, DynamicOps<Tag> ops)
+    {
+        Tag? tag = Get(name);
+        if (tag is null)
+        {
+            return default;
+        }
+
+        return codec.Parse(ops, tag).ResultOrPartial();
+    }
+
+    public T? Read<T>(MapCodec<T> codec) =>
+        Read(codec, NbtOps.Instance);
+
+    public T? Read<T>(MapCodec<T> codec, DynamicOps<Tag> ops) =>
+        codec.Decode(ops, ops.GetMap(this).GetOrThrow()).ResultOrPartial();
 
     /// <summary>
     /// Merges another compound into this one. Nested compounds merge recursively;
