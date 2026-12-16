@@ -14,8 +14,9 @@ namespace MinecraftDotNet.Nbt;
 /// </para>
 /// <para>
 /// Binary payload writing is ported as <see cref="Write"/>; the matching loader
-/// is <see cref="TagType.Load"/>. Not yet ported: the streaming visitor and the
-/// SNBT parser. See <c>docs/COMPATIBILITY.md</c>.
+/// is <see cref="TagType.Load"/>. Compact SNBT parsing is in <see cref="TagParser"/>.
+/// Not yet ported: the streaming visitor and pretty printing. See
+/// <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public interface Tag
