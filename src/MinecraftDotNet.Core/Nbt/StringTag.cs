@@ -6,7 +6,8 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>
 /// Port of the Java 26.3 <c>net.minecraft.nbt.StringTag</c> record. The quote and
 /// escape helpers match Java exactly; control characters use the SNBT escape names
-/// from <c>SnbtGrammar</c> (<c>\b</c>, <c>\f</c>, <c>\n</c>, <c>\r</c>, <c>\t</c>).
+/// from <c>SnbtGrammar</c> (<c>\b</c>, <c>\f</c>, <c>\n</c>, <c>\r</c>, <c>\t</c>),
+/// or <c>\xHH</c> with upper-case hex digits for other characters below U+0020.
 /// </remarks>
 public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
 {
@@ -171,6 +172,7 @@ public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
         '\n' => "n",
         '\r' => "r",
         '\t' => "t",
+        < ' ' => $"x{(int)c:X2}",
         _ => null,
     };
 
