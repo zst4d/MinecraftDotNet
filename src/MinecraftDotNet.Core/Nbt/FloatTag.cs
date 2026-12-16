@@ -4,7 +4,7 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>Port of the Java 26.3 <c>net.minecraft.nbt.FloatTag</c> record.</remarks>
 public sealed class FloatTag : NumericTag, IEquatable<FloatTag>
 {
-    public static readonly TagType Type = new(Tag.TagFloat, "FLOAT", "TAG_Float", Load);
+    public static readonly TagType Type = new(Tag.TagFloat, "FLOAT", "TAG_Float", Load, Parse, 4);
 
     public static readonly FloatTag Zero = new(0.0F);
 
@@ -27,6 +27,12 @@ public sealed class FloatTag : NumericTag, IEquatable<FloatTag>
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitFloat(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        return visitor.Visit(Value);
     }
 
     public void Write(Stream output)
@@ -65,6 +71,15 @@ public sealed class FloatTag : NumericTag, IEquatable<FloatTag>
 
     internal static int JavaFloatHash(float v) =>
         float.IsNaN(v) ? 0x7FC00000 : BitConverter.SingleToInt32Bits(v);
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(12L);
+        return output.Visit(NbtBinary.ReadSingle(input));
+    }
 
     private static Tag Load(Stream input, NbtAccounter accounter)
     {

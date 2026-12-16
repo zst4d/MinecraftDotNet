@@ -17,7 +17,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
 {
-    public static readonly TagType Type = new(Tag.TagCompound, "COMPOUND", "TAG_Compound", Load);
+    public static readonly TagType Type = new(Tag.TagCompound, "COMPOUND", "TAG_Compound", Load, Parse, Skip);
 
     private const int SelfSizeInBytes = 48;
     private const int MapEntrySizeInBytes = 36;
@@ -81,6 +81,51 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitCompound(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        foreach (KeyValuePair<string, Tag> entry in _tags)
+        {
+            Tag value = entry.Value;
+            TagType type = value.GetType();
+            switch (visitor.VisitEntry(type))
+            {
+                case StreamTagVisitor.EntryResult.Halt:
+                    return StreamTagVisitor.ValueResult.Halt;
+                case StreamTagVisitor.EntryResult.Break:
+                    return visitor.VisitContainerEnd();
+                case StreamTagVisitor.EntryResult.Skip:
+                    break;
+                default:
+                    switch (visitor.VisitEntry(type, entry.Key))
+                    {
+                        case StreamTagVisitor.EntryResult.Halt:
+                            return StreamTagVisitor.ValueResult.Halt;
+                        case StreamTagVisitor.EntryResult.Break:
+                            return visitor.VisitContainerEnd();
+                        case StreamTagVisitor.EntryResult.Skip:
+                            break;
+                        default:
+                            switch (value.Accept(visitor))
+                            {
+                                case StreamTagVisitor.ValueResult.Halt:
+                                    return StreamTagVisitor.ValueResult.Halt;
+                                case StreamTagVisitor.ValueResult.Break:
+                                    return visitor.VisitContainerEnd();
+                                default:
+                                    break;
+                            }
+
+                            break;
+                    }
+
+                    break;
+            }
+        }
+
+        return visitor.VisitContainerEnd();
     }
 
     CompoundTag? Tag.AsCompound() => this;
@@ -286,6 +331,107 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            return ParseCompound(input, output, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
+
+    private static StreamTagVisitor.ValueResult ParseCompound(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(48L);
+        sbyte tagTypeId;
+        while ((tagTypeId = NbtBinary.ReadByte(input)) != Tag.TagEnd)
+        {
+            TagType tagType = TagTypes.GetType(tagTypeId);
+            switch (output.VisitEntry(tagType))
+            {
+                case StreamTagVisitor.EntryResult.Halt:
+                    return StreamTagVisitor.ValueResult.Halt;
+                case StreamTagVisitor.EntryResult.Break:
+                    NbtBinary.SkipString(input);
+                    tagType.Skip(input, accounter);
+                    SkipRemainingEntries(input, accounter);
+                    return output.VisitContainerEnd();
+                case StreamTagVisitor.EntryResult.Skip:
+                    NbtBinary.SkipString(input);
+                    tagType.Skip(input, accounter);
+                    continue;
+                default:
+                    string key = ReadString(input, accounter);
+                    switch (output.VisitEntry(tagType, key))
+                    {
+                        case StreamTagVisitor.EntryResult.Halt:
+                            return StreamTagVisitor.ValueResult.Halt;
+                        case StreamTagVisitor.EntryResult.Break:
+                            tagType.Skip(input, accounter);
+                            SkipRemainingEntries(input, accounter);
+                            return output.VisitContainerEnd();
+                        case StreamTagVisitor.EntryResult.Skip:
+                            tagType.Skip(input, accounter);
+                            continue;
+                        default:
+                            accounter.AccountBytes(36L);
+                            switch (tagType.Parse(input, output, accounter))
+                            {
+                                case StreamTagVisitor.ValueResult.Halt:
+                                    return StreamTagVisitor.ValueResult.Halt;
+                                case StreamTagVisitor.ValueResult.Break:
+                                default:
+                                    break;
+                            }
+
+                            break;
+                    }
+
+                    break;
+            }
+        }
+
+        return output.VisitContainerEnd();
+    }
+
+    private static void SkipRemainingEntries(Stream input, NbtAccounter accounter)
+    {
+        sbyte tagTypeId;
+        while ((tagTypeId = NbtBinary.ReadByte(input)) != Tag.TagEnd)
+        {
+            NbtBinary.SkipString(input);
+            TagTypes.GetType(tagTypeId).Skip(input, accounter);
+        }
+    }
+
+    private static void Skip(Stream input, NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            sbyte tagTypeId;
+            while ((tagTypeId = NbtBinary.ReadByte(input)) != Tag.TagEnd)
+            {
+                NbtBinary.SkipString(input);
+                TagTypes.GetType(tagTypeId).Skip(input, accounter);
+            }
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
 
     private static Tag Load(Stream input, NbtAccounter accounter)
     {

@@ -9,8 +9,8 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>
 /// <para>
 /// Java <c>DataInput</c> and <c>DataOutput</c> map to <see cref="Stream"/>.
-/// The streaming visitor methods (<c>parse</c> and <c>parseCompressed</c>) are
-/// deferred until <c>StreamTagVisitor</c> is ported.
+/// Streaming reads use <see cref="StreamTagVisitor"/> with <see cref="Parse"/> and
+/// <see cref="ParseCompressed"/>.
 /// </para>
 /// <para>
 /// Java wraps stream <see cref="IOException"/> errors in a crash report
@@ -36,6 +36,32 @@ public static class NbtIo
         {
             using GZipStream decompressor = CreateDecompressorStream(input);
             return Read(decompressor, accounter);
+        }
+        catch (InvalidDataException exception)
+        {
+            // Java's GZIPInputStream throws ZipException, which is an IOException.
+            throw new IOException(exception.Message, exception);
+        }
+    }
+
+    public static void ParseCompressed(string file, StreamTagVisitor output, NbtAccounter accounter)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(accounter);
+        using FileStream rawInput = new(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        ParseCompressed(rawInput, output, accounter);
+    }
+
+    public static void ParseCompressed(Stream input, StreamTagVisitor output, NbtAccounter accounter)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(accounter);
+        try
+        {
+            using GZipStream decompressor = CreateDecompressorStream(input);
+            Parse(decompressor, output, accounter);
         }
         catch (InvalidDataException exception)
         {
@@ -100,6 +126,38 @@ public static class NbtIo
         ArgumentNullException.ThrowIfNull(tag);
         ArgumentNullException.ThrowIfNull(output);
         WriteUnnamedTagWithFallback(tag, output);
+    }
+
+    public static void Parse(Stream input, StreamTagVisitor output, NbtAccounter accounter)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(accounter);
+        TagType type = TagTypes.GetType(NbtBinary.ReadByte(input));
+        if (type == EndTag.Type)
+        {
+            if (output.VisitRootEntry(EndTag.Type) == StreamTagVisitor.ValueResult.Continue)
+            {
+                output.VisitEnd();
+            }
+        }
+        else
+        {
+            switch (output.VisitRootEntry(type))
+            {
+                case StreamTagVisitor.ValueResult.Break:
+                    NbtBinary.SkipString(input);
+                    type.Skip(input, accounter);
+                    break;
+                case StreamTagVisitor.ValueResult.Continue:
+                    NbtBinary.SkipString(input);
+                    type.Parse(input, output, accounter);
+                    break;
+                case StreamTagVisitor.ValueResult.Halt:
+                default:
+                    break;
+            }
+        }
     }
 
     public static Tag ReadAnyTag(Stream input, NbtAccounter accounter)

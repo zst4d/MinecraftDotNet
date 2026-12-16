@@ -5,7 +5,7 @@ namespace MinecraftDotNet.Nbt;
 /// Port of the Java 26.3 <c>net.minecraft.nbt.TagVisitor</c> interface.
 /// </summary>
 /// <remarks>
-/// The streaming visitor (<c>StreamTagVisitor</c>) is not ported yet.
+/// The streaming visitor is <see cref="StreamTagVisitor"/>.
 /// </remarks>
 public interface TagVisitor
 {

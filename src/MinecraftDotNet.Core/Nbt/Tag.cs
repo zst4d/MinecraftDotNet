@@ -14,9 +14,9 @@ namespace MinecraftDotNet.Nbt;
 /// </para>
 /// <para>
 /// Binary payload writing is ported as <see cref="Write"/>; the matching loader
-/// is <see cref="TagType.Load"/>. Compact SNBT parsing is in <see cref="TagParser"/>.
-/// Not yet ported: the streaming visitor and pretty printing. See
-/// <c>docs/COMPATIBILITY.md</c>.
+/// is <see cref="TagType.Load"/>. Streaming visits use <see cref="Accept(StreamTagVisitor)"/>
+/// or <see cref="AcceptAsRoot"/>. Compact SNBT parsing is in <see cref="TagParser"/>.
+/// Not yet ported: pretty printing. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public interface Tag
@@ -51,6 +51,18 @@ public interface Tag
     int SizeInBytes();
 
     void Accept(TagVisitor visitor);
+
+    StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor);
+
+    void AcceptAsRoot(StreamTagVisitor output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        StreamTagVisitor.ValueResult entryResult = output.VisitRootEntry(GetType());
+        if (entryResult == StreamTagVisitor.ValueResult.Continue)
+        {
+            Accept(output);
+        }
+    }
 
     // The Java default accessors, expressed directly on the interface.
     string? AsString() => null;

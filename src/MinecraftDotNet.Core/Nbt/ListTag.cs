@@ -10,7 +10,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class ListTag : CollectionTag, IEquatable<ListTag>
 {
-    public static readonly TagType Type = new(Tag.TagList, "LIST", "TAG_List", Load);
+    public static readonly TagType Type = new(Tag.TagList, "LIST", "TAG_List", Load, Parse, Skip);
 
     private const string WrapperMarker = "";
     private const int SelfSizeInBytes = 36;
@@ -69,6 +69,50 @@ public sealed class ListTag : CollectionTag, IEquatable<ListTag>
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitList(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        sbyte elementType = IdentifyRawElementType();
+        switch (visitor.VisitList(TagTypes.GetType(elementType), _list.Count))
+        {
+            case StreamTagVisitor.ValueResult.Halt:
+                return StreamTagVisitor.ValueResult.Halt;
+            case StreamTagVisitor.ValueResult.Break:
+                return visitor.VisitContainerEnd();
+            default:
+                int i = 0;
+                while (i < _list.Count)
+                {
+                    Tag tag = WrapIfNeeded(elementType, _list[i]);
+                    switch (visitor.VisitElement(tag.GetType(), i))
+                    {
+                        case StreamTagVisitor.EntryResult.Halt:
+                            return StreamTagVisitor.ValueResult.Halt;
+                        case StreamTagVisitor.EntryResult.Break:
+                            return visitor.VisitContainerEnd();
+                        default:
+                            switch (tag.Accept(visitor))
+                            {
+                                case StreamTagVisitor.ValueResult.Halt:
+                                    return StreamTagVisitor.ValueResult.Halt;
+                                case StreamTagVisitor.ValueResult.Break:
+                                    return visitor.VisitContainerEnd();
+                                default:
+                                    break;
+                            }
+
+                            i++;
+                            break;
+                        case StreamTagVisitor.EntryResult.Skip:
+                            i++;
+                            break;
+                    }
+                }
+
+                return visitor.VisitContainerEnd();
+        }
     }
 
     ListTag? Tag.AsList() => this;
@@ -197,13 +241,7 @@ public sealed class ListTag : CollectionTag, IEquatable<ListTag>
     {
         accounter.AccountBytes(36L);
         sbyte typeId = NbtBinary.ReadByte(input);
-        int count = NbtBinary.ReadInt32(input);
-        if (count < 0)
-        {
-            throw new NbtFormatException(FormattableString.Invariant(
-                $"ListTag length cannot be negative: {count}"));
-        }
-
+        int count = ReadListCount(input);
         if (typeId == Tag.TagEnd && count > 0)
         {
             throw new NbtFormatException("Missing type on ListTag");
@@ -218,6 +256,115 @@ public sealed class ListTag : CollectionTag, IEquatable<ListTag>
         }
 
         return list;
+    }
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            return ParseList(input, output, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
+
+    private static StreamTagVisitor.ValueResult ParseList(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(36L);
+        TagType elementType = TagTypes.GetType(NbtBinary.ReadByte(input));
+        int count = ReadListCount(input);
+        switch (output.VisitList(elementType, count))
+        {
+            case StreamTagVisitor.ValueResult.Halt:
+                return StreamTagVisitor.ValueResult.Halt;
+            case StreamTagVisitor.ValueResult.Break:
+                elementType.Skip(input, count, accounter);
+                return output.VisitContainerEnd();
+            default:
+                accounter.AccountBytes(4L, count);
+                int i = 0;
+                while (true)
+                {
+                    bool finish = i >= count;
+                    if (!finish)
+                    {
+                        switch (output.VisitElement(elementType, i))
+                        {
+                            case StreamTagVisitor.EntryResult.Halt:
+                                return StreamTagVisitor.ValueResult.Halt;
+                            case StreamTagVisitor.EntryResult.Break:
+                                elementType.Skip(input, accounter);
+                                finish = true;
+                                break;
+                            case StreamTagVisitor.EntryResult.Skip:
+                                elementType.Skip(input, accounter);
+                                break;
+                            default:
+                                switch (elementType.Parse(input, output, accounter))
+                                {
+                                    case StreamTagVisitor.ValueResult.Halt:
+                                        return StreamTagVisitor.ValueResult.Halt;
+                                    case StreamTagVisitor.ValueResult.Break:
+                                        finish = true;
+                                        break;
+                                    default:
+                                        break;
+                                }
+
+                                break;
+                        }
+                    }
+
+                    if (finish)
+                    {
+                        int amountToSkip = count - 1 - i;
+                        if (amountToSkip > 0)
+                        {
+                            elementType.Skip(input, amountToSkip, accounter);
+                        }
+
+                        return output.VisitContainerEnd();
+                    }
+
+                    i++;
+                }
+        }
+    }
+
+    private static int ReadListCount(Stream input)
+    {
+        int count = NbtBinary.ReadInt32(input);
+        if (count < 0)
+        {
+            throw new NbtFormatException(FormattableString.Invariant(
+                $"ListTag length cannot be negative: {count}"));
+        }
+
+        return count;
+    }
+
+    private static void Skip(Stream input, NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            TagType type = TagTypes.GetType(NbtBinary.ReadByte(input));
+            int count = NbtBinary.ReadInt32(input);
+            type.Skip(input, count, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
     }
 
     private Tag? GetNullable(int index) =>
