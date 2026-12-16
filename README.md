@@ -8,7 +8,7 @@ The project uses the **unobfuscated Minecraft 26.3 Java source as its implementa
 
 - Port Minecraft 26.3 subsystem by subsystem from its unobfuscated Java implementation.
 - Target .NET 10 and C# 14.
-- Use **Silk.NET** for native client APIs, with OpenGL as the initial graphics backend. Vulkan is explicitly out of scope for the initial implementation.
+- Use **Silk.NET** for the OpenGL client backend and **SDL3 through `SDL3-CS`** for the game window and events, matching Java 26.3's windowing layer. Vulkan is explicitly out of scope for the initial implementation.
 - Preserve vanilla world data, resource formats, gameplay behavior, and network compatibility wherever applicable.
 - Measure performance against vanilla instead of assuming the C# port is faster.
 - Keep the codebase modular so client, integrated server, shared game logic, and tests can evolve together.
@@ -18,11 +18,12 @@ The project uses the **unobfuscated Minecraft 26.3 Java source as its implementa
 ```text
 src/
   MinecraftDotNet.Core/    Shared game types and runtime-independent systems
-  MinecraftDotNet.Client/  Client application, Silk.NET platform integration, and OpenGL renderer
+  MinecraftDotNet.Client/  Client application, SDL3 platform integration, and OpenGL renderer
   MinecraftDotNet.Server/  Dedicated/integrated server entry point
   MinecraftDotNet.Rendering.OpenGL/  OpenGL rendering backend (planned; implemented with Silk.NET)
 tests/
-  MinecraftDotNet.Tests/   Behavioral and compatibility tests (planned)
+  MinecraftDotNet.Tests/        Core behavioral and compatibility tests
+  MinecraftDotNet.Client.Tests/ Client platform tests
 docs/
   PORTING.md               Java-to-C# porting rules and workflow
   COMPATIBILITY.md         Vanilla compatibility targets
@@ -41,9 +42,10 @@ Mojang/Microsoft game source, assets, sounds, and other proprietary content are 
 
 ```bash
 dotnet build MinecraftDotNet.slnx
+dotnet test MinecraftDotNet.slnx
 ```
 
-The initial commit establishes the solution structure and project conventions. Game systems will be ported incrementally; this is not yet a playable client.
+The solution currently contains shared Core primitives, NBT tag types, and a thin SDL3 window shell. Game systems will be ported incrementally; this is not yet a playable client.
 
 ## AI-assisted development
 

@@ -1,7 +1,6 @@
-using MinecraftDotNet.Core;
 using MinecraftDotNet.Util;
 
-namespace com.mdn.math;
+namespace MinecraftDotNet.Core;
 
 /// <summary>
 /// The 48 symmetries of a cube.

@@ -1,7 +1,7 @@
 using MinecraftDotNet.Client.Platform;
 using Xunit;
 
-namespace MinecraftDotNet.Tests;
+namespace MinecraftDotNet.Client.Tests;
 
 /// <summary>
 /// Expected values come from the Java 26.3 rules in

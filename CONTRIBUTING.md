@@ -24,10 +24,10 @@ Build the solution:
 dotnet build MinecraftDotNet.slnx
 ```
 
-Run tests when test projects are available:
+Run the test projects:
 
 ```sh
-dotnet test
+dotnet test MinecraftDotNet.slnx
 ```
 
 Do not claim a build or test passed unless you actually ran it. If your environment prevents you from running a check, mention that in the pull request.
@@ -53,6 +53,7 @@ Do not claim a build or test passed unless you actually ran it. If your environm
 - Keep dependencies lightweight and introduce abstractions only when they solve a demonstrated problem.
 - Do not commit Minecraft proprietary source, game binaries, assets, sounds, credentials, or local game directories.
 - **OpenGL is the initial rendering backend. Do not add Vulkan.**
+- The game window uses **SDL3 through `SDL3-CS`** (matching Java 26.3); do not reintroduce `Silk.NET.Windowing`.
 
 ## Performance contributions
 

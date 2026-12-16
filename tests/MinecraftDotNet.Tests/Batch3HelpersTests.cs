@@ -1,4 +1,3 @@
-using com.mdn.math;
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Util;

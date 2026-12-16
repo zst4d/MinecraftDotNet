@@ -43,7 +43,7 @@ MinecraftDotNet.slnx
         └── Integrated-server host
 ```
 
-The initial repository contains only bootstrap projects. The tree above is a logical target; split projects further when real dependency boundaries justify it. Avoid creating empty projects or abstractions solely to match this diagram.
+The repository implements only the Core primitives, NBT tag types, and SDL3 window shell shown by the compatibility matrix so far. The tree above is a logical target; split projects further when real dependency boundaries justify it. Avoid creating empty projects or abstractions solely to match this diagram.
 
 ## Dependency direction
 
@@ -83,7 +83,7 @@ Preserve vanilla-relevant numeric widths, signedness, ordering, default values, 
 
 ## Client platform and rendering
 
-**Silk.NET is the client-side native API layer**, filling a role similar to LWJGL in the Java edition. Use its .NET bindings for the native APIs the client needs rather than writing custom P/Invoke bindings for those APIs.
+**Silk.NET is the client-side native API layer for OpenGL**, filling a role similar to LWJGL in the Java edition. Use its .NET bindings for the native APIs the client needs rather than writing custom P/Invoke bindings for those APIs. The window/event layer is the documented SDL3 exception below.
 
 **Decision (2026-12-15): the game window uses SDL3 through `SDL3-CS` (version 3.4.20), not `Silk.NET.Windowing`.** Java 26.3 creates its window with SDL3 (see `com/mojang/blaze3d/platform/Window`), so SDL3 here matches the reference window lifecycle, events, and OpenGL surface creation. The window code lives in `MinecraftDotNet.Client/Platform` (`ClientWindow`, `WindowEventHandler`, `WindowSizeRules`) and must stay free of game rules. Silk.NET Windowing/Input packages were removed from the client project. OpenGL stays on `Silk.NET.OpenGL` for now; attach its context to the SDL window in the rendering slice. Input later goes through SDL events (as Java does) unless a concrete need appears.
 

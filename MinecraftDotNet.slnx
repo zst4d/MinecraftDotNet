@@ -3,4 +3,5 @@
   <Project Path="src/MinecraftDotNet.Client/MinecraftDotNet.Client.csproj" />
   <Project Path="src/MinecraftDotNet.Server/MinecraftDotNet.Server.csproj" />
   <Project Path="tests/MinecraftDotNet.Tests/MinecraftDotNet.Tests.csproj" />
+  <Project Path="tests/MinecraftDotNet.Client.Tests/MinecraftDotNet.Client.Tests.csproj" />
 </Solution>

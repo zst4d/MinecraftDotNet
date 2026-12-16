@@ -1,6 +1,4 @@
-using MinecraftDotNet.Core;
-
-namespace com.mdn.math;
+namespace MinecraftDotNet.Core;
 
 /// <summary>
 /// The six permutations of three axes.

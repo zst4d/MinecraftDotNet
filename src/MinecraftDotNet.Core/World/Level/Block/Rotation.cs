@@ -1,5 +1,4 @@
 using MinecraftDotNet.Core;
-using com.mdn.math;
 using MinecraftDotNet.Util;
 
 namespace MinecraftDotNet.World.Level.Block;
