@@ -10,9 +10,4 @@ public class NbtException : Exception
         : base(message)
     {
     }
-
-    public NbtException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
 }

@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Globalization;
 
 namespace MinecraftDotNet.Nbt;
 
@@ -125,7 +124,7 @@ internal static class NbtBinary
         ArgumentNullException.ThrowIfNull(value);
 
         int byteLength = GetModifiedUtf8Length(value);
-        if (byteLength > ushort.MaxValue)
+        if (byteLength > ushort.MaxValue || byteLength < value.Length)
         {
             if (output is NbtStringFallbackStream)
             {
@@ -133,8 +132,7 @@ internal static class NbtBinary
                 return;
             }
 
-            throw new IOException(FormattableString.Invariant(
-                $"encoded string too long: {byteLength} bytes"));
+            throw new IOException(TooLongMessage(value, byteLength));
         }
 
         Span<byte> lengthBytes = stackalloc byte[2];
@@ -263,6 +261,16 @@ internal static class NbtBinary
         Span<byte> buffer = stackalloc byte[2];
         input.ReadExactly(buffer);
         return BinaryPrimitives.ReadUInt16BigEndian(buffer);
+    }
+
+    private static string TooLongMessage(string value, int utfLength)
+    {
+        int length = value.Length;
+        string head = value[..8];
+        string tail = value[^8..];
+        long actualLength = (long)length + (uint)(utfLength - length);
+        return FormattableString.Invariant(
+            $"encoded string ({head}...{tail}) too long: {actualLength} bytes");
     }
 
     private static int GetModifiedUtf8Length(string value)

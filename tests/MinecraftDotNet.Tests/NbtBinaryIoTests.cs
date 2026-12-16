@@ -32,6 +32,7 @@ public class NbtBinaryIoTests
         compound.Put("list", ints);
         compound.Put("compound", inner);
         compound.Put("empty", new CompoundTag());
+        compound.Put("emptyList", new ListTag());
 
         using var output = new MemoryStream();
         NbtIo.Write(compound, output);
@@ -128,7 +129,7 @@ public class NbtBinaryIoTests
         string longText = new('a', 65536);
         using var direct = new MemoryStream();
         IOException error = Assert.Throws<IOException>(() => StringTag.ValueOf(longText).Write(direct));
-        Assert.Equal("encoded string too long: 65536 bytes", error.Message);
+        Assert.Equal("encoded string (aaaaaaaa...aaaaaaaa) too long: 65536 bytes", error.Message);
 
         var compound = new CompoundTag();
         compound.PutString("s", longText);
@@ -246,6 +247,19 @@ public class NbtBinaryIoTests
     }
 
     [Fact]
+    public void Read_skips_a_non_empty_root_name()
+    {
+        using var input = new MemoryStream(
+        [
+            0x0A, 0x00, 0x04, 0x72, 0x6F, 0x6F, 0x74,
+            0x00,
+        ]);
+
+        CompoundTag loaded = NbtIo.Read(input, NbtAccounter.UnlimitedHeap());
+        Assert.True(loaded.IsEmpty());
+    }
+
+    [Fact]
     public void Read_requires_a_root_compound_tag()
     {
         using (var input = new MemoryStream([0x00]))
@@ -306,6 +320,15 @@ public class NbtBinaryIoTests
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    [Fact]
+    public void ReadCompressed_rejects_non_gzip_input_as_io_exception()
+    {
+        using var input = new MemoryStream([0x01, 0x02, 0x03, 0x04]);
+        IOException error = Assert.Throws<IOException>(
+            () => NbtIo.ReadCompressed(input, NbtAccounter.UnlimitedHeap()));
+        Assert.NotNull(error.InnerException);
     }
 
     [Fact]

@@ -32,8 +32,16 @@ public static class NbtIo
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(accounter);
-        using GZipStream decompressor = CreateDecompressorStream(input);
-        return Read(decompressor, accounter);
+        try
+        {
+            using GZipStream decompressor = CreateDecompressorStream(input);
+            return Read(decompressor, accounter);
+        }
+        catch (InvalidDataException exception)
+        {
+            // Java's GZIPInputStream throws ZipException, which is an IOException.
+            throw new IOException(exception.Message, exception);
+        }
     }
 
     public static void WriteCompressed(CompoundTag tag, string file)
