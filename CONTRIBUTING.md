@@ -82,3 +82,7 @@ AI tools may be used, but contributors are responsible for every line they submi
 ## Code of conduct
 
 Be respectful, constructive, and welcoming. Critique code and ideas rather than people. Harassment, discrimination, personal attacks, and deliberately disruptive behavior are not acceptable.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).

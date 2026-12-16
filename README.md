@@ -53,4 +53,6 @@ AI tools may be used to assist development, but generated changes must be review
 
 ## License
 
-No license has been selected yet. Until one is added, all rights are reserved by default. Do not assume this repository grants permission to reuse its contents.
+MinecraftDotNet is licensed under the [MIT License](LICENSE).
+
+Minecraft is a trademark of Mojang Synergies AB. This project is independent and is not affiliated with or endorsed by Mojang or Microsoft.
