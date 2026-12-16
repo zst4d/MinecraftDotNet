@@ -111,7 +111,8 @@ internal static class NbtBinary
             int read = input.Read(buffer[..chunk]);
             if (read <= 0)
             {
-                throw new EndOfStreamException();
+                // Java DataInput.skipBytes may skip fewer bytes at end of stream.
+                break;
             }
 
             remaining -= read;

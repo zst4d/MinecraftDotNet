@@ -420,12 +420,7 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
         accounter.PushDepth();
         try
         {
-            sbyte tagTypeId;
-            while ((tagTypeId = NbtBinary.ReadByte(input)) != Tag.TagEnd)
-            {
-                NbtBinary.SkipString(input);
-                TagTypes.GetType(tagTypeId).Skip(input, accounter);
-            }
+            SkipRemainingEntries(input, accounter);
         }
         finally
         {

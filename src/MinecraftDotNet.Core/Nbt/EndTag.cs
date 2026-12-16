@@ -8,7 +8,7 @@ public sealed class EndTag : Tag
 {
     public static readonly EndTag Instance = new();
 
-    public static readonly TagType Type = new(Tag.TagEnd, "END", "TAG_End", Load, Parse, Skip);
+    public static readonly TagType Type = new(Tag.TagEnd, "END", "TAG_End", Load, Parse, Skip, SkipCount);
 
     private EndTag()
     {
@@ -48,6 +48,10 @@ public sealed class EndTag : Tag
     }
 
     private static void Skip(Stream input, NbtAccounter accounter)
+    {
+    }
+
+    private static void SkipCount(Stream input, int count, NbtAccounter accounter)
     {
     }
 

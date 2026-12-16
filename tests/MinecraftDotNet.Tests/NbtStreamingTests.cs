@@ -620,6 +620,53 @@ public class NbtStreamingTests
     }
 
     [Fact]
+    public void Skip_is_best_effort_at_end_of_stream_and_end_tag_skip_is_noop()
+    {
+        using (var input = new MemoryStream([0x03, 0x00, 0x00]))
+        {
+            var visitor = new RecordingVisitor { RootResponse = ValueResult.Break };
+            NbtIo.Parse(input, visitor, NbtAccounter.UnlimitedHeap());
+            Assert.Equal(["root:INT"], visitor.Events);
+            Assert.Equal(3, input.Position);
+        }
+
+        using (var input = new MemoryStream([0x01, 0x02]))
+        {
+            var accounter = NbtAccounter.UnlimitedHeap();
+            IntTag.Type.Skip(input, accounter);
+            Assert.Equal(2, input.Position);
+            IntTag.Type.Skip(input, accounter);
+            Assert.Equal(2, input.Position);
+            Assert.Equal(0, accounter.GetUsage());
+        }
+
+        using (var input = new MemoryStream([0x00, 0x05, 0x01, 0x02, 0x03]))
+        {
+            StringTag.Type.Skip(input, NbtAccounter.UnlimitedHeap());
+            Assert.Equal(5, input.Position);
+        }
+
+        using (var input = new MemoryStream([0x7F]))
+        {
+            EndTag.Type.Skip(input, int.MaxValue, NbtAccounter.UnlimitedHeap());
+            Assert.Equal(0, input.Position);
+            Assert.Equal(0x7F, input.ReadByte());
+        }
+
+        using (var input = new MemoryStream([0x03, 0x00, 0x00, 0x00, 0x01]))
+        {
+            var visitor = new RecordingVisitor { ListResponse = ValueResult.Break };
+            var accounter = NbtAccounter.UnlimitedHeap();
+            ValueResult result = ListTag.Type.Parse(input, visitor, accounter);
+            Assert.Equal(ValueResult.Continue, result);
+            Assert.Equal(["list:INT:1", "containerEnd"], visitor.Events);
+            Assert.Equal(5, input.Position);
+            Assert.Equal(36, accounter.GetUsage());
+            Assert.Equal(0, accounter.GetDepth());
+        }
+    }
+
+    [Fact]
     public void Parse_rejects_malformed_list_and_invalid_root_id()
     {
         using (var input = new MemoryStream([0x03, 0xFF, 0xFF, 0xFF, 0xFF]))
