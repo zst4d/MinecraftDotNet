@@ -4,7 +4,7 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>Port of the Java 26.3 <c>net.minecraft.nbt.IntTag</c> record.</remarks>
 public sealed class IntTag : NumericTag, IEquatable<IntTag>
 {
-    public static readonly TagType Type = new(Tag.TagInt, "INT", "TAG_Int");
+    public static readonly TagType Type = new(Tag.TagInt, "INT", "TAG_Int", Load);
 
     private const int Low = -128;
     private const int High = 1024;
@@ -46,6 +46,12 @@ public sealed class IntTag : NumericTag, IEquatable<IntTag>
         visitor.VisitInt(this);
     }
 
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteInt32(output, Value);
+    }
+
     public sbyte ByteValue() => unchecked((sbyte)(Value & 0xFF));
 
     public short ShortValue() => unchecked((short)(Value & 0xFFFF));
@@ -67,4 +73,10 @@ public sealed class IntTag : NumericTag, IEquatable<IntTag>
     public override int GetHashCode() => Value.GetHashCode();
 
     public override string ToString() => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(12L);
+        return ValueOf(NbtBinary.ReadInt32(input));
+    }
 }

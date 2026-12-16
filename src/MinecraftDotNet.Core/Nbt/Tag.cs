@@ -13,8 +13,9 @@ namespace MinecraftDotNet.Nbt;
 /// <see cref="float"/>, or <see cref="double"/>.
 /// </para>
 /// <para>
-/// Not yet ported: binary payload writing (<c>Write</c>), binary loading
-/// (<c>TagType.Load</c>), and the streaming visitor. See <c>docs/COMPATIBILITY.md</c>.
+/// Binary payload writing is ported as <see cref="Write"/>; the matching loader
+/// is <see cref="TagType.Load"/>. Not yet ported: the streaming visitor and the
+/// SNBT parser. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public interface Tag
@@ -37,6 +38,8 @@ public interface Tag
     public const sbyte TagIntArray = 11;
     public const sbyte TagLongArray = 12;
     public const int MaxDepth = 512;
+
+    void Write(Stream output);
 
     sbyte GetId();
 

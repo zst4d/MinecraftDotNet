@@ -8,7 +8,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class ByteArrayTag : CollectionTag, IEquatable<ByteArrayTag>
 {
-    public static readonly TagType Type = new(Tag.TagByteArray, "BYTE[]", "TAG_Byte_Array");
+    public static readonly TagType Type = new(Tag.TagByteArray, "BYTE[]", "TAG_Byte_Array", Load);
 
     private byte[] _data;
 
@@ -25,6 +25,13 @@ public sealed class ByteArrayTag : CollectionTag, IEquatable<ByteArrayTag>
     public Tag Copy() => new ByteArrayTag((byte[])_data.Clone());
 
     public int SizeInBytes() => 24 + _data.Length;
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteInt32(output, _data.Length);
+        output.Write(_data, 0, _data.Length);
+    }
 
     public void Accept(TagVisitor visitor)
     {
@@ -100,6 +107,16 @@ public sealed class ByteArrayTag : CollectionTag, IEquatable<ByteArrayTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(24L);
+        int length = NbtBinary.ReadInt32(input);
+        accounter.AccountBytes(1L, length);
+        byte[] data = new byte[length];
+        input.ReadExactly(data);
+        return new ByteArrayTag(data);
+    }
 
     private static byte[] Insert(byte[] data, int index, byte value)
     {

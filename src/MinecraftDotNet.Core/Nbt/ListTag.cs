@@ -10,7 +10,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class ListTag : CollectionTag, IEquatable<ListTag>
 {
-    public static readonly TagType Type = new(Tag.TagList, "LIST", "TAG_List");
+    public static readonly TagType Type = new(Tag.TagList, "LIST", "TAG_List", Load);
 
     private const string WrapperMarker = "";
     private const int SelfSizeInBytes = 36;
@@ -51,6 +51,18 @@ public sealed class ListTag : CollectionTag, IEquatable<ListTag>
         }
 
         return size;
+    }
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        sbyte elementType = IdentifyRawElementType();
+        NbtBinary.WriteByte(output, elementType);
+        NbtBinary.WriteInt32(output, _list.Count);
+        foreach (Tag element in _list)
+        {
+            WrapIfNeeded(elementType, element).Write(output);
+        }
     }
 
     public void Accept(TagVisitor visitor)
@@ -146,7 +158,6 @@ public sealed class ListTag : CollectionTag, IEquatable<ListTag>
     /// <summary>
     /// The element type id for binary output: the shared element id, or compound (10)
     /// when the elements have mixed kinds. An empty list reports 0.
-    /// Used by the binary I/O slice; keep it internal until then.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
         Justification = "Java has this as an instance method; the port mirrors it.")]
@@ -167,6 +178,46 @@ public sealed class ListTag : CollectionTag, IEquatable<ListTag>
         }
 
         return homogeneousType;
+    }
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            return LoadList(input, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
+
+    private static ListTag LoadList(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(36L);
+        sbyte typeId = NbtBinary.ReadByte(input);
+        int count = NbtBinary.ReadInt32(input);
+        if (count < 0)
+        {
+            throw new NbtFormatException(FormattableString.Invariant(
+                $"ListTag length cannot be negative: {count}"));
+        }
+
+        if (typeId == Tag.TagEnd && count > 0)
+        {
+            throw new NbtFormatException("Missing type on ListTag");
+        }
+
+        accounter.AccountBytes(4L, count);
+        TagType type = TagTypes.GetType(typeId);
+        var list = new ListTag(new List<Tag>(count));
+        for (int i = 0; i < count; i++)
+        {
+            list.AddAndUnwrap(type.Load(input, accounter));
+        }
+
+        return list;
     }
 
     private Tag? GetNullable(int index) =>

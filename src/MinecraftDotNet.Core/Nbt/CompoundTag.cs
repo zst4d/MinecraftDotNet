@@ -17,7 +17,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
 {
-    public static readonly TagType Type = new(Tag.TagCompound, "COMPOUND", "TAG_Compound");
+    public static readonly TagType Type = new(Tag.TagCompound, "COMPOUND", "TAG_Compound", Load);
 
     private const int SelfSizeInBytes = 48;
     private const int MapEntrySizeInBytes = 36;
@@ -58,6 +58,23 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
         }
 
         return size;
+    }
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        foreach (KeyValuePair<string, Tag> entry in _tags)
+        {
+            sbyte id = entry.Value.GetId();
+            NbtBinary.WriteByte(output, id);
+            if (id != Tag.TagEnd)
+            {
+                NbtBinary.WriteUtf(output, entry.Key);
+                entry.Value.Write(output);
+            }
+        }
+
+        NbtBinary.WriteByte(output, Tag.TagEnd);
     }
 
     public void Accept(TagVisitor visitor)
@@ -269,4 +286,45 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            return LoadCompound(input, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
+
+    private static CompoundTag LoadCompound(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(48L);
+        var values = new Dictionary<string, Tag>(StringComparer.Ordinal);
+        sbyte tagType;
+        while ((tagType = NbtBinary.ReadByte(input)) != Tag.TagEnd)
+        {
+            string key = ReadString(input, accounter);
+            Tag tag = TagTypes.GetType(tagType).Load(input, accounter);
+            if (!values.ContainsKey(key))
+            {
+                accounter.AccountBytes(36L);
+            }
+
+            values[key] = tag;
+        }
+
+        return new CompoundTag(values);
+    }
+
+    private static string ReadString(Stream input, NbtAccounter accounter)
+    {
+        string key = NbtBinary.ReadUtf(input);
+        accounter.AccountBytes(28L);
+        accounter.AccountBytes(2L, key.Length);
+        return key;
+    }
 }

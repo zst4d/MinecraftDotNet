@@ -4,7 +4,7 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>Port of the Java 26.3 <c>net.minecraft.nbt.ByteTag</c> record.</remarks>
 public sealed class ByteTag : NumericTag, IEquatable<ByteTag>
 {
-    public static readonly TagType Type = new(Tag.TagByte, "BYTE", "TAG_Byte");
+    public static readonly TagType Type = new(Tag.TagByte, "BYTE", "TAG_Byte", Load);
 
     private static readonly ByteTag[] Cache = CreateCache();
 
@@ -47,6 +47,12 @@ public sealed class ByteTag : NumericTag, IEquatable<ByteTag>
         visitor.VisitByte(this);
     }
 
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteByte(output, Value);
+    }
+
     public sbyte ByteValue() => Value;
 
     public short ShortValue() => Value;
@@ -68,4 +74,10 @@ public sealed class ByteTag : NumericTag, IEquatable<ByteTag>
     public override int GetHashCode() => Value.GetHashCode();
 
     public override string ToString() => Value + "b";
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(9L);
+        return ValueOf(NbtBinary.ReadByte(input));
+    }
 }

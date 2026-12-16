@@ -8,7 +8,7 @@ public sealed class EndTag : Tag
 {
     public static readonly EndTag Instance = new();
 
-    public static readonly TagType Type = new(Tag.TagEnd, "END", "TAG_End");
+    public static readonly TagType Type = new(Tag.TagEnd, "END", "TAG_End", Load);
 
     private EndTag()
     {
@@ -28,5 +28,13 @@ public sealed class EndTag : Tag
         visitor.VisitEnd(this);
     }
 
+    public void Write(Stream output) => ArgumentNullException.ThrowIfNull(output);
+
     public override string ToString() => "END";
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(8L);
+        return Instance;
+    }
 }

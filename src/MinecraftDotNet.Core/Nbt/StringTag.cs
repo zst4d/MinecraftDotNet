@@ -10,7 +10,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
 {
-    public static readonly TagType Type = new(Tag.TagString, "STRING", "TAG_String");
+    public static readonly TagType Type = new(Tag.TagString, "STRING", "TAG_String", Load);
 
     private static readonly StringTag Empty = new("");
 
@@ -32,6 +32,12 @@ public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
     public Tag Copy() => this;
 
     public int SizeInBytes() => 36 + 2 * Value.Length;
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteUtf(output, Value);
+    }
 
     public void Accept(TagVisitor visitor)
     {
@@ -181,5 +187,13 @@ public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
 
             return hash;
         }
+    }
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(36L);
+        string data = NbtBinary.ReadUtf(input);
+        accounter.AccountBytes(2L, data.Length);
+        return ValueOf(data);
     }
 }

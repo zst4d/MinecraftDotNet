@@ -8,7 +8,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class LongArrayTag : CollectionTag, IEquatable<LongArrayTag>
 {
-    public static readonly TagType Type = new(Tag.TagLongArray, "LONG[]", "TAG_Long_Array");
+    public static readonly TagType Type = new(Tag.TagLongArray, "LONG[]", "TAG_Long_Array", Load);
 
     private long[] _data;
 
@@ -25,6 +25,16 @@ public sealed class LongArrayTag : CollectionTag, IEquatable<LongArrayTag>
     public Tag Copy() => new LongArrayTag((long[])_data.Clone());
 
     public int SizeInBytes() => 24 + 8 * _data.Length;
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteInt32(output, _data.Length);
+        foreach (long value in _data)
+        {
+            NbtBinary.WriteInt64(output, value);
+        }
+    }
 
     public void Accept(TagVisitor visitor)
     {
@@ -99,6 +109,20 @@ public sealed class LongArrayTag : CollectionTag, IEquatable<LongArrayTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(24L);
+        int length = NbtBinary.ReadInt32(input);
+        accounter.AccountBytes(8L, length);
+        long[] data = new long[length];
+        for (int i = 0; i < length; i++)
+        {
+            data[i] = NbtBinary.ReadInt64(input);
+        }
+
+        return new LongArrayTag(data);
+    }
 
     private static long[] Insert(long[] data, int index, long value)
     {

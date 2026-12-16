@@ -8,7 +8,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class IntArrayTag : CollectionTag, IEquatable<IntArrayTag>
 {
-    public static readonly TagType Type = new(Tag.TagIntArray, "INT[]", "TAG_Int_Array");
+    public static readonly TagType Type = new(Tag.TagIntArray, "INT[]", "TAG_Int_Array", Load);
 
     private int[] _data;
 
@@ -25,6 +25,16 @@ public sealed class IntArrayTag : CollectionTag, IEquatable<IntArrayTag>
     public Tag Copy() => new IntArrayTag((int[])_data.Clone());
 
     public int SizeInBytes() => 24 + 4 * _data.Length;
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteInt32(output, _data.Length);
+        foreach (int value in _data)
+        {
+            NbtBinary.WriteInt32(output, value);
+        }
+    }
 
     public void Accept(TagVisitor visitor)
     {
@@ -99,6 +109,20 @@ public sealed class IntArrayTag : CollectionTag, IEquatable<IntArrayTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(24L);
+        int length = NbtBinary.ReadInt32(input);
+        accounter.AccountBytes(4L, length);
+        int[] data = new int[length];
+        for (int i = 0; i < length; i++)
+        {
+            data[i] = NbtBinary.ReadInt32(input);
+        }
+
+        return new IntArrayTag(data);
+    }
 
     private static int[] Insert(int[] data, int index, int value)
     {
