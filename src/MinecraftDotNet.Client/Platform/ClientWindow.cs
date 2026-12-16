@@ -15,13 +15,15 @@ public sealed class ClientWindow : IDisposable
     private readonly WindowEventHandler _eventHandler;
     private readonly IntPtr _handle;
     private readonly uint _windowId;
+    private readonly bool _usesWindowSurface;
     private bool _disposed;
 
-    private ClientWindow(WindowEventHandler eventHandler, IntPtr handle, uint windowId)
+    private ClientWindow(WindowEventHandler eventHandler, IntPtr handle, uint windowId, bool usesWindowSurface)
     {
         _eventHandler = eventHandler;
         _handle = handle;
         _windowId = windowId;
+        _usesWindowSurface = usesWindowSurface;
     }
 
     /// <summary>
@@ -122,7 +124,7 @@ public sealed class ClientWindow : IDisposable
 
                 uint windowId = SDL.GetWindowID(handle);
 
-                var window = new ClientWindow(eventHandler, handle, windowId)
+                var window = new ClientWindow(eventHandler, handle, windowId, usesWindowSurface: !requestOpenGl)
                 {
                     WindowedWidth = windowedWidth,
                     WindowedHeight = windowedHeight,
@@ -140,6 +142,7 @@ public sealed class ClientWindow : IDisposable
 
                 window.RefreshFramebufferSize();
                 window.UpdateGuiScale(1);
+                window.PresentBlankFrame();
                 return window;
             }
             catch
@@ -284,6 +287,7 @@ public sealed class ClientWindow : IDisposable
         if (newWidth > 0 && newHeight > 0)
         {
             UpdateGuiScale(GuiScale);
+            PresentBlankFrame();
         }
     }
 
@@ -299,7 +303,38 @@ public sealed class ClientWindow : IDisposable
         FramebufferWidth = newWidth;
         FramebufferHeight = newHeight;
         UpdateGuiScale(GuiScale);
+        PresentBlankFrame();
         _eventHandler.FramebufferSizeChanged();
+    }
+
+    /// <summary>
+    /// Present one blank frame so the window is mapped. Wayland compositors do
+    /// not display a surface until it has a buffer, and the shell has no
+    /// renderer yet. Remove this window-surface path once the OpenGL renderer
+    /// presents real frames.
+    /// </summary>
+    private void PresentBlankFrame()
+    {
+        if (!_usesWindowSurface)
+        {
+            return;
+        }
+
+        IntPtr surface = SDL.GetWindowSurface(_handle);
+        if (surface == IntPtr.Zero)
+        {
+            throw new InvalidOperationException($"Failed to get window surface: {SDL.GetError()}");
+        }
+
+        if (!SDL.ClearSurface(surface, 0f, 0f, 0f, 1f))
+        {
+            throw new InvalidOperationException($"Failed to clear window surface: {SDL.GetError()}");
+        }
+
+        if (!SDL.UpdateWindowSurface(_handle))
+        {
+            throw new InvalidOperationException($"Failed to present window surface: {SDL.GetError()}");
+        }
     }
 
     private void OnFocus(bool focused) => IsFocused = focused;

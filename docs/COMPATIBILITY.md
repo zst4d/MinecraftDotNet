@@ -22,7 +22,7 @@ This file tracks verified compatibility. A planned or compiling subsystem is not
 | Networking | Not started | |
 | Server simulation | Not started | |
 | Entities | Not started | |
-| Client UI/input | In progress | Thin SDL3 window shell only: windowed 854x480, min 320x240, resize/close/focus handling. No input or screens yet. |
+| Client UI/input | In progress | Thin SDL3 window shell only: windowed 854x480, min 320x240, resize/close/focus handling. No input or screens yet. The shell presents one blank window-surface frame (and re-presents after resize) so Wayland compositors map the window; this temporary path must be removed when the OpenGL renderer presents real frames. |
 | Audio | Not started | |
 | OpenGL rendering | Not started | Window can request the OpenGL flag for the later `Silk.NET.OpenGL` context; no GL drawing yet |
 | Resource packs | Not started | |
