@@ -6,8 +6,8 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>
 /// Java 26.3 throws Brigadier <c>CommandSyntaxException</c> from <c>TagParser</c>
 /// and <c>SnbtGrammar</c>. This port does not include Brigadier yet, so parse
-/// failures use this exception with the same English message text and cursor
-/// position.
+/// failures use this exception with the corresponding English message text and
+/// cursor position.
 /// </remarks>
 public sealed class SnbtParseException : NbtException
 {

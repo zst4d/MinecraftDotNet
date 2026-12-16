@@ -129,7 +129,7 @@ internal static class UnicodeCharacterNames
         using (var brotli = new BrotliStream(stream, CompressionMode.Decompress))
         using (var reader = new StreamReader(brotli, Encoding.UTF8))
         {
-            var names = new Dictionary<string, int>(40013, StringComparer.Ordinal);
+            var names = new Dictionary<string, int>(40087, StringComparer.Ordinal);
             while (reader.ReadLine() is { } line)
             {
                 int separator = line.IndexOf('\t');

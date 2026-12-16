@@ -90,13 +90,21 @@ public class NbtSnbtParserTests
         AssertParseError("1__", "Expected literal (", 3);
         AssertParseError("0x_dead", "Expected literal (", 7);
         AssertParseError("0xdead_", "Expected literal (", 7);
-        AssertParseErrorPrefix("128b", "Failed to parse number", 4);
-        AssertParseErrorPrefix("-129b", "Failed to parse number", 5);
-        AssertParseErrorPrefix("256ub", "Failed to parse number", 5);
-        AssertParseErrorPrefix("18446744073709551616ul", "Failed to parse number", 22);
+        AssertParseError("128b", "Failed to parse number: Value out of range. Value:\"128\" Radix:10", 4);
+        AssertParseError("-129b", "Failed to parse number: Value out of range. Value:\"-129\" Radix:10", 5);
+        AssertParseError("256ub", "Failed to parse number: out of range: 256", 5);
+        AssertParseError("18446744073709551616ul", "Failed to parse number: String value 18446744073709551616 exceeds range of unsigned long.", 22);
+        AssertParseError("0b11111111sb", "Failed to parse number: Value out of range. Value:\"11111111\" Radix:2", 12);
+        AssertParseError("0x100ub", "Failed to parse number: out of range: 256", 7);
+        AssertParseError("0x10000us", "Failed to parse number: out of range: 65536", 9);
+        AssertParseError("0xFFFFFFFFFui", "Failed to parse number: String value FFFFFFFFF exceeds range of unsigned int.", 13);
+        AssertParseError("32768s", "Expected literal b|B", 6);
+        AssertParseError("2147483648", "Expected literal .", 10);
         AssertParseError("-1ub", "Expected a non-negative number", 4);
         AssertParseError("-0x1ub", "Expected a non-negative number", 6);
-        AssertParseError("-0x1", "Expected a non-negative number", 4);
+        AssertParseError("-0x1", "Expected literal u|U", 4);
+        AssertParseError("-0x1i", "Expected a non-negative number", 5);
+        AssertParseError("-0x1s", "Expected literal b|B", 5);
         AssertParseError(".1e999f", "Non-finite numbers are not allowed", 7);
         AssertParseError("1e999", "Unexpected trailing data", 1);
         AssertParseError("1.0e999", "Unexpected trailing data", 1);
@@ -121,6 +129,12 @@ public class NbtSnbtParserTests
         Assert.Equal(StringTag.ValueOf("cr\rhere"), TagParser.ParseFully("\"cr\\rhere\""));
         Assert.Equal(StringTag.ValueOf("\b\f"), TagParser.ParseFully("\"\\b\\f\""));
         Assert.Equal(StringTag.ValueOf("a b"), TagParser.ParseFully("\"a\\sb\""));
+        Assert.Equal(StringTag.ValueOf("\n"), TagParser.ParseFully("\"\\ n\""));
+        Assert.Equal(StringTag.ValueOf("\n"), TagParser.ParseFully("\"\\  n\""));
+        Assert.Equal(StringTag.ValueOf("A"), TagParser.ParseFully("\"\\ x41\""));
+        Assert.Equal(StringTag.ValueOf("A"), TagParser.ParseFully("\"\\\tu0041\""));
+        Assert.Equal(StringTag.ValueOf(" "), TagParser.ParseFully("\"\\ N{SPACE}\""));
+        Assert.Equal(StringTag.ValueOf(" "), TagParser.ParseFully("\"\\N{SPACE\t}\""));
         Assert.Equal(StringTag.ValueOf("back\\slash"), TagParser.ParseFully("\"back\\\\slash\""));
         Assert.Equal(StringTag.ValueOf("a\tb"), TagParser.ParseFully("\"a\\x09b\""));
         Assert.Equal(StringTag.ValueOf("A"), TagParser.ParseFully("\"\\x41\""));
@@ -146,6 +160,8 @@ public class NbtSnbtParserTests
     {
         AssertParseError("\"a\\q\"", "Expected literal b", 3);
         AssertParseError("'a\\q'", "Expected literal b", 3);
+        AssertParseError("\"\\N{\tSPACE}\"", "Invalid Unicode character name", 4);
+        AssertParseError("\"\\N{\nSPACE}\"", "Invalid Unicode character name", 4);
         AssertParseError("\"a\\x\"", "Expected a character literal of length 2", 4);
         AssertParseError("\"a\\x4\"", "Expected a character literal of length 2", 4);
         AssertParseError("\"a\\xZZ\"", "Expected a character literal of length 2", 4);
@@ -189,11 +205,16 @@ public class NbtSnbtParserTests
     {
         AssertParseError("[B;1s]", "Invalid array element type", 6);
         AssertParseError("[I;1L]", "Invalid array element type", 6);
-        AssertParseErrorPrefix("[B;0xFFb]", "Failed to parse number", 9);
+        AssertParseError("[B;0xFFb]", "Failed to parse number: out of range: 4091", 9);
         AssertParseError("[B;-1ub]", "Expected a non-negative number", 8);
-        AssertParseErrorPrefix("[I;4294967295]", "Failed to parse number", 14);
-        AssertParseErrorPrefix("[I;2147483648]", "Failed to parse number", 14);
-        AssertParseError("[B;1.0]", "Expected literal ,", 4);
+        AssertParseError("[I;4294967295]", "Failed to parse number: For input string: \"4294967295\"", 14);
+        AssertParseError("[I;2147483648]", "Failed to parse number: For input string: \"2147483648\"", 14);
+        AssertParseError("[B;1.0]", "Expected literal u|U", 4);
+        AssertParseError("[B", "Expected literal ;", 2);
+        AssertParseError("[B 1]", "Expected literal ;", 3);
+        AssertParseError("[B;", "Expected literal +", 3);
+        AssertParseError("[B;1", "Expected literal u|U", 4);
+        AssertParseError("[B;1,", "Expected literal +", 5);
         AssertParseError("[i;]", "Expected literal (", 2);
     }
 
@@ -239,14 +260,17 @@ public class NbtSnbtParserTests
     {
         // Java reports the first error at the furthest position, which is the failed float dot check on the value.
         AssertParseError("{\"\":1}", "Expected literal .", 5);
-        AssertParseError("{:1}", "Expected a valid unquoted string", 1);
+        AssertParseError("{:1}", "Expected literal \"", 1);
         AssertParseError("{a:}", "Expected a valid unquoted string", 3);
         AssertParseError("{a}", "Expected literal :", 2);
         AssertParseError("{a:1 b:2}", "Expected literal ,", 6);
         AssertParseError("[1,,]", "Expected a valid unquoted string", 3);
         AssertParseError("[1 2]", "Expected literal .", 3);
-        AssertParseError("{", "Expected a valid unquoted string", 1);
-        AssertParseError("[", "Expected a valid unquoted string", 1);
+        AssertParseError("{", "Expected literal \"", 1);
+        AssertParseError("{ ", "Expected literal \"", 2);
+        AssertParseError("[", "Expected literal B", 1);
+        AssertParseError("[ ", "Expected literal B", 2);
+        AssertParseError("[_xx,0_}", "Expected literal x|X", 6);
     }
 
     [Fact]
@@ -285,7 +309,13 @@ public class NbtSnbtParserTests
         AssertParseError("foo()", "No such operation: foo/0", 5);
         AssertParseError("foo(1)", "No such operation: foo/1", 6);
         AssertParseError("true()", "No such operation: true/0", 6);
-        AssertParseError("foo(", "Unexpected trailing data", 3);
+        AssertParseError("foo(", "Expected a valid unquoted string", 4);
+        AssertParseError("bool(", "Expected a valid unquoted string", 5);
+        AssertParseError("true(", "Expected a valid unquoted string", 5);
+        AssertParseError("foo(1", "Expected literal .", 5);
+        AssertParseError("foo(1,", "Expected a valid unquoted string", 6);
+        AssertParseError("bool(1", "Unexpected trailing data", 4);
+        AssertParseError("bool(1 2)", "Unexpected trailing data", 4);
     }
 
     [Fact]
@@ -345,13 +375,6 @@ public class NbtSnbtParserTests
         Assert.Equal(reason, error.Reason);
         Assert.Equal(position, error.Position);
         Assert.Equal(FormattableString.Invariant($"{reason} at position {position}"), error.Message);
-    }
-
-    private static void AssertParseErrorPrefix(string input, string reasonPrefix, int position)
-    {
-        SnbtParseException error = Assert.Throws<SnbtParseException>(() => TagParser.ParseFully(input));
-        Assert.StartsWith(reasonPrefix, error.Reason, StringComparison.Ordinal);
-        Assert.Equal(position, error.Position);
     }
 
     private static void AssertParseCompoundError(string input, string reason, int position)

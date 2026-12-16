@@ -154,12 +154,16 @@ public static class TagParser
                 }
 
                 _cursor = start;
-                if (TryParseIntegerTag(out Tag? integerTag))
+                if (TryParseIntegerTag(out Tag? integerTag, out bool invalidValue))
                 {
                     return integerTag;
                 }
 
                 _cursor = start;
+                if (invalidValue)
+                {
+                    return null;
+                }
             }
             else if (c is '"' or '\'')
             {
@@ -228,6 +232,8 @@ public static class TagParser
 
         private bool TryParseStringEscape(StringBuilder builder)
         {
+            // Java terminals skip whitespace between the backslash and the escape letter.
+            SkipWhitespace();
             if (!CanRead)
             {
                 RecordError("Expected literal b", _cursor);
@@ -328,6 +334,7 @@ public static class TagParser
 
             _cursor++;
             int nameStart = _cursor;
+            // The Java name pattern starts directly after '{'; whitespace is part of the name pattern only if it is a space.
             while (CanRead && IsUnicodeNameCharacter(_input[_cursor]))
             {
                 _cursor++;
@@ -457,9 +464,16 @@ public static class TagParser
         private string? ParseMapKey()
         {
             SkipWhitespace();
+            int keyStart = _cursor;
+            if (!CanRead || _input[_cursor] != '"')
+            {
+                // The quoted-string alternative is tried first in Java.
+                RecordError("Expected literal \"", keyStart);
+            }
+
             if (!CanRead)
             {
-                RecordError(ErrorExpectedUnquotedString, _cursor);
+                RecordError(ErrorExpectedUnquotedString, keyStart);
                 return null;
             }
 
@@ -489,12 +503,18 @@ public static class TagParser
             SkipWhitespace();
             if (CanRead && _input[_cursor] is 'B' or 'L' or 'I')
             {
+                int prefixPosition = _cursor;
                 ArrayPrefix prefix = _input[_cursor] switch
                 {
                     'B' => ArrayPrefix.Byte,
                     'L' => ArrayPrefix.Long,
                     _ => ArrayPrefix.Int,
                 };
+                if (prefix != ArrayPrefix.Byte)
+                {
+                    RecordError("Expected literal B", prefixPosition);
+                }
+
                 _cursor++;
                 SkipWhitespace();
                 if (CanRead && _input[_cursor] == ';')
@@ -502,6 +522,12 @@ public static class TagParser
                     _cursor++;
                     return ParseArrayLiteral(prefix);
                 }
+
+                RecordError("Expected literal ;", _cursor);
+            }
+            else
+            {
+                RecordError("Expected literal B", _cursor);
             }
 
             _cursor = afterBracket;
@@ -722,6 +748,8 @@ public static class TagParser
 
         private bool TryParseBuiltinArguments(out List<Tag>? arguments)
         {
+            // Returns true if an opening parenthesis was present. Java keeps the
+            // parsed arguments in scope even when ')' fails.
             arguments = null;
             int afterName = _cursor;
             SkipWhitespace();
@@ -766,13 +794,12 @@ public static class TagParser
                 first = false;
             }
 
+            arguments = values;
             if (!TryConsume(')'))
             {
                 _cursor = afterName;
-                return false;
             }
 
-            arguments = values;
             return true;
         }
 
@@ -967,9 +994,10 @@ public static class TagParser
             return true;
         }
 
-        private bool TryParseIntegerTag(out Tag? tag)
+        private bool TryParseIntegerTag(out Tag? tag, out bool invalidValue)
         {
             tag = null;
+            invalidValue = false;
             int start = _cursor;
             if (!TryParseIntegerLiteralSyntax(out IntegerLiteral literal))
             {
@@ -980,6 +1008,7 @@ public static class TagParser
             IntType type = literal.Suffix.Type == IntType.None ? IntType.Int : literal.Suffix.Type;
             if (!TryConvertInteger(literal, type, errorPosition, out object? number))
             {
+                invalidValue = true;
                 _cursor = start;
                 return false;
             }
@@ -1025,6 +1054,7 @@ public static class TagParser
                 {
                     _cursor = afterZero;
                     SkipWhitespace();
+                    RecordError("Expected literal x|X", _cursor);
                     bool binaryParsed = false;
                     digits = string.Empty;
                     baseKind = IntBase.Decimal;
@@ -1087,8 +1117,10 @@ public static class TagParser
             suffix = default;
             int start = _cursor;
             SkipWhitespace();
+            int firstPosition = _cursor;
             if (!CanRead)
             {
+                RecordError("Expected literal u|U", firstPosition);
                 _cursor = start;
                 return false;
             }
@@ -1098,30 +1130,45 @@ public static class TagParser
             {
                 _cursor++;
                 SkipWhitespace();
+                int secondPosition = _cursor;
                 if (CanRead && TryMapIntType(_input[_cursor], out IntType type))
                 {
+                    if (type != IntType.Byte)
+                    {
+                        RecordError("Expected literal b|B", secondPosition);
+                    }
+
                     _cursor++;
                     suffix = new IntegerSuffix(SignedPrefix.Unsigned, type);
                     return true;
                 }
 
+                RecordError("Expected literal b|B", secondPosition);
                 _cursor = start;
                 return false;
             }
 
+            RecordError("Expected literal u|U", firstPosition);
             if (first is 's' or 'S')
             {
                 _cursor++;
                 int afterFirst = _cursor;
                 SkipWhitespace();
+                int secondPosition = _cursor;
                 if (CanRead && TryMapIntType(_input[_cursor], out IntType type))
                 {
+                    if (type != IntType.Byte)
+                    {
+                        RecordError("Expected literal b|B", secondPosition);
+                    }
+
                     _cursor++;
                     suffix = new IntegerSuffix(SignedPrefix.Signed, type);
                     return true;
                 }
 
                 // The two-character signed form failed; try the single-character short suffix.
+                RecordError("Expected literal b|B", secondPosition);
                 _cursor = afterFirst;
                 suffix = new IntegerSuffix(SignedPrefix.None, IntType.Short);
                 return true;
@@ -1218,7 +1265,7 @@ public static class TagParser
 
                 if (!TryParseMagnitude(cleaned, radix, limit, out ulong magnitude))
                 {
-                    RecordError(NumberParseFailure(literal, cleaned), errorPosition);
+                    RecordError(NumberParseFailure(literal, type, signedPrefix, cleaned, radix), errorPosition);
                     return false;
                 }
 
@@ -1269,7 +1316,7 @@ public static class TagParser
 
                 if (!TryParseMagnitude(cleaned, radix, limit, out ulong magnitude))
                 {
-                    RecordError(NumberParseFailure(literal, cleaned), errorPosition);
+                    RecordError(NumberParseFailure(literal, type, signedPrefix, cleaned, radix), errorPosition);
                     return false;
                 }
 
@@ -1288,11 +1335,56 @@ public static class TagParser
             return false;
         }
 
-        private static string NumberParseFailure(IntegerLiteral literal, string cleanedDigits)
+        private static string NumberParseFailure(
+            IntegerLiteral literal,
+            IntType type,
+            SignedPrefix signedPrefix,
+            string cleanedDigits,
+            int radix)
         {
             string fixedDigits = literal.Sign == IntSign.Minus ? "-" + cleanedDigits : cleanedDigits;
-            return FormattableString.Invariant($"Failed to parse number: For input string: \"{fixedDigits}\"");
+            if (signedPrefix == SignedPrefix.Signed)
+            {
+                if (type is IntType.Byte or IntType.Short)
+                {
+                    return FormattableString.Invariant(
+                        $"Failed to parse number: Value out of range. Value:\"{fixedDigits}\" Radix:{radix}");
+                }
+
+                return FormattableString.Invariant($"Failed to parse number: {ParseFailureMessage(fixedDigits, radix)}");
+            }
+
+            switch (type)
+            {
+                case IntType.Byte:
+                    if (!TryParseMagnitude(cleanedDigits, radix, int.MaxValue, out ulong byteValue))
+                    {
+                        return FormattableString.Invariant($"Failed to parse number: {ParseFailureMessage(cleanedDigits, radix)}");
+                    }
+
+                    return FormattableString.Invariant($"Failed to parse number: out of range: {byteValue}");
+                case IntType.Short:
+                    if (!TryParseMagnitude(cleanedDigits, radix, int.MaxValue, out ulong shortValue))
+                    {
+                        return FormattableString.Invariant($"Failed to parse number: {ParseFailureMessage(cleanedDigits, radix)}");
+                    }
+
+                    return FormattableString.Invariant($"Failed to parse number: out of range: {shortValue}");
+                case IntType.Int:
+                    return FormattableString.Invariant(
+                        $"Failed to parse number: String value {cleanedDigits} exceeds range of unsigned int.");
+                case IntType.Long:
+                    return FormattableString.Invariant(
+                        $"Failed to parse number: String value {cleanedDigits} exceeds range of unsigned long.");
+                default:
+                    return FormattableString.Invariant($"Failed to parse number: {ParseFailureMessage(fixedDigits, radix)}");
+            }
         }
+
+        private static string ParseFailureMessage(string digits, int radix) =>
+            radix == 10
+                ? FormattableString.Invariant($"For input string: \"{digits}\"")
+                : FormattableString.Invariant($"For input string: \"{digits}\" under radix {radix}");
 
         private static bool TryParseMagnitude(string digits, int radix, ulong limit, out ulong value)
         {
@@ -1568,18 +1660,23 @@ public static class TagParser
 
         private IntSign ReadOptionalSign()
         {
+            int start = _cursor;
             SkipWhitespace();
+            int signPosition = _cursor;
+            if (CanRead && _input[_cursor] == '+')
+            {
+                _cursor++;
+                return IntSign.Plus;
+            }
+
+            RecordError("Expected literal +", signPosition);
             if (CanRead && _input[_cursor] == '-')
             {
                 _cursor++;
                 return IntSign.Minus;
             }
 
-            if (CanRead && _input[_cursor] == '+')
-            {
-                _cursor++;
-            }
-
+            _cursor = start;
             return IntSign.Plus;
         }
 
@@ -1612,6 +1709,7 @@ public static class TagParser
             suffix = default;
             int start = _cursor;
             SkipWhitespace();
+            int suffixPosition = _cursor;
             if (CanRead && _input[_cursor] is 'f' or 'F')
             {
                 _cursor++;
@@ -1619,6 +1717,7 @@ public static class TagParser
                 return true;
             }
 
+            RecordError("Expected literal f|F", suffixPosition);
             if (CanRead && _input[_cursor] is 'd' or 'D')
             {
                 _cursor++;
@@ -1626,7 +1725,6 @@ public static class TagParser
                 return true;
             }
 
-            RecordError("Expected literal f|F", _cursor);
             _cursor = start;
             return false;
         }
