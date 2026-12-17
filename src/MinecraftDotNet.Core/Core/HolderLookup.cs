@@ -8,7 +8,8 @@ namespace MinecraftDotNet.Core;
 /// A holder lookup that can list elements and tags.
 /// Partial port of the Java 26.3 <c>net.minecraft.core.HolderLookup</c>.
 /// Ported: element/tag listing, registry lookup contract and registry provider
-/// lookup. Not ported: feature filtering and <c>RegistryOps</c> creation.
+/// lookup with registry listings, creation and lifecycle folding. Not ported:
+/// feature filtering and <c>RegistryOps</c> creation.
 /// </summary>
 public interface HolderLookup<T> : HolderGetter<T>
     where T : class
@@ -27,24 +28,53 @@ public interface HolderLookup<T> : HolderGetter<T>
 /// <summary>Static nested contracts for <see cref="HolderLookup{T}"/>.</summary>
 public static class HolderLookup
 {
-    /// <summary>Java <c>HolderLookup.RegistryLookup</c>.</summary>
-    public interface RegistryLookup<T> : HolderLookup<T>
+    /// <summary>
+    /// Java <c>HolderLookup.RegistryLookup</c>.
+    /// </summary>
+    public interface RegistryLookup<T> : HolderLookup<T>, IRegistryLookup
         where T : class
     {
         ResourceKey<Registry<T>> Key();
+
+        new Lifecycle RegistryLifecycle();
+
+        IResourceKey IRegistryLookup.RegistryKey => Key();
+    }
+
+    /// <summary>
+    /// Untyped view of a registry lookup. C# adapter for Java's wildcard
+    /// <c>HolderLookup.RegistryLookup&lt;?&gt;</c>.
+    /// </summary>
+    public interface IRegistryLookup
+    {
+        IResourceKey RegistryKey { get; }
 
         Lifecycle RegistryLifecycle();
     }
 
     /// <summary>
-    /// Java <c>HolderLookup.Provider</c>, dependency-free subset. Not ported:
-    /// listing registry keys and registries with Java wildcard keys, and
-    /// <c>createSerializationContext</c> (needs <c>RegistryOps</c>).
+    /// Java <c>HolderLookup.Provider</c>. Ported: registry key and lookup
+    /// listings, lookup by registry key, lifecycle folding and provider
+    /// creation. Not ported: <c>createSerializationContext</c> (needs
+    /// <c>RegistryOps</c>).
     /// </summary>
     public interface Provider
     {
+        IEnumerable<IResourceKey> ListRegistryKeys();
+
+        IRegistryLookup? LookupRegistry(IResourceKey key);
+
+        IEnumerable<IRegistryLookup> ListRegistries() =>
+            ListRegistryKeys().Select(key =>
+                LookupRegistry(key)
+                ?? throw new InvalidOperationException("Registry " + key.Identifier + " not found"));
+
         HolderLookup.RegistryLookup<T>? Lookup<T>(ResourceKey<Registry<T>> key)
-            where T : class;
+            where T : class
+        {
+            ArgumentNullException.ThrowIfNull(key);
+            return LookupRegistry(key) as RegistryLookup<T>;
+        }
 
         HolderLookup.RegistryLookup<T> LookupOrThrow<T>(ResourceKey<Registry<T>> key)
             where T : class
@@ -75,6 +105,53 @@ public static class HolderLookup
         HolderSet<T>.Named GetOrThrow<T>(TagKey<T> id)
             where T : class =>
             Get(id) ?? throw new InvalidOperationException("Missing tag " + id);
+
+        Lifecycle AllRegistriesLifecycle()
+        {
+            Lifecycle lifecycle = Lifecycle.Stable;
+            foreach (IRegistryLookup lookup in ListRegistries())
+            {
+                lifecycle = lifecycle.Add(lookup.RegistryLifecycle());
+            }
+
+            return lifecycle;
+        }
+    }
+
+    /// <summary>
+    /// Java <c>HolderLookup.Provider.create(Stream)</c>. C# switches the
+    /// wildcard lookup streams to an untyped registry lookup adapter.
+    /// </summary>
+    public static Provider CreateProvider(IEnumerable<IRegistryLookup> lookups)
+    {
+        ArgumentNullException.ThrowIfNull(lookups);
+        var map = new Dictionary<Identifier, IRegistryLookup>();
+        foreach (IRegistryLookup lookup in lookups)
+        {
+            ArgumentNullException.ThrowIfNull(lookup);
+            IResourceKey key = lookup.RegistryKey;
+            ArgumentNullException.ThrowIfNull(key);
+            if (!map.TryAdd(key.Identifier, lookup))
+            {
+                throw new InvalidOperationException(
+                    "Duplicate key " + key + " (attempted merging values " +
+                    map[key.Identifier].RegistryKey + " and " + key + ")");
+            }
+        }
+
+        return new SimpleProvider(map);
+    }
+
+    private sealed class SimpleProvider(Dictionary<Identifier, IRegistryLookup> lookups) : Provider
+    {
+        public IEnumerable<IResourceKey> ListRegistryKeys() =>
+            lookups.Values.Select(static lookup => lookup.RegistryKey);
+
+        public IRegistryLookup? LookupRegistry(IResourceKey key)
+        {
+            ArgumentNullException.ThrowIfNull(key);
+            return lookups.TryGetValue(key.Identifier, out IRegistryLookup? lookup) ? lookup : null;
+        }
     }
 }
 
@@ -88,6 +165,24 @@ public static class HolderLookupExtensions
     public static IEnumerable<TagKey<T>> ListTagIds<T>(this HolderLookup<T> lookup)
         where T : class =>
         ((HolderLookup<T>)lookup).ListTagIds();
+
+    public static IEnumerable<IResourceKey> ListRegistryKeys(this HolderLookup.Provider provider) =>
+        ((HolderLookup.Provider)provider).ListRegistryKeys();
+
+    public static IEnumerable<HolderLookup.IRegistryLookup> ListRegistries(
+        this HolderLookup.Provider provider) =>
+        ((HolderLookup.Provider)provider).ListRegistries();
+
+    public static HolderLookup.IRegistryLookup? LookupRegistry(
+        this HolderLookup.Provider provider,
+        IResourceKey key) =>
+        ((HolderLookup.Provider)provider).LookupRegistry(key);
+
+    public static HolderLookup.RegistryLookup<T>? Lookup<T>(
+        this HolderLookup.Provider provider,
+        ResourceKey<Registry<T>> key)
+        where T : class =>
+        ((HolderLookup.Provider)provider).Lookup(key);
 
     public static HolderLookup.RegistryLookup<T> LookupOrThrow<T>(
         this HolderLookup.Provider provider,
@@ -110,4 +205,7 @@ public static class HolderLookupExtensions
     public static HolderSet<T>.Named GetOrThrow<T>(this HolderLookup.Provider provider, TagKey<T> id)
         where T : class =>
         ((HolderLookup.Provider)provider).GetOrThrow(id);
+
+    public static Lifecycle AllRegistriesLifecycle(this HolderLookup.Provider provider) =>
+        ((HolderLookup.Provider)provider).AllRegistriesLifecycle();
 }

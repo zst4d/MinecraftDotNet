@@ -39,6 +39,17 @@ public static class ResourceKey
 }
 
 /// <summary>
+/// Untyped view of a resource key. C# adapter for Java's wildcard
+/// <c>ResourceKey&lt;? extends Registry&lt;?&gt;&gt;</c> in registry listings.
+/// </summary>
+public interface IResourceKey
+{
+    Identifier Identifier { get; }
+
+    Identifier Registry { get; }
+}
+
+/// <summary>
 /// A namespaced key for a value in a registry.
 /// Partial port of the Java 26.3 <c>net.minecraft.resources.ResourceKey</c>.
 /// Ported: interned keys, registry/identifier accessors, <see cref="IsFor{TRegistry}"/>,
@@ -51,7 +62,7 @@ public static class ResourceKey
 /// <see cref="ArgumentNullException"/> where Java throws
 /// <see cref="NullReferenceException"/>. See <c>docs/COMPATIBILITY.md</c>.
 /// </remarks>
-public sealed class ResourceKey<T>
+public sealed class ResourceKey<T> : IResourceKey
     where T : class
 {
     private static readonly ConcurrentDictionary<(Identifier Registry, Identifier Identifier), ResourceKey<T>> Values = new();

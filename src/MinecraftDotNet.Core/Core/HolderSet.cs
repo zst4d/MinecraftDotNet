@@ -112,14 +112,16 @@ public interface HolderSet<T> : IEnumerable<Holder<T>>
     {
         private readonly HolderOwner<T> _owner;
         private readonly TagKey<T> _key;
+        private readonly bool _emptyNamed;
         private List<Holder<T>>? _contents;
 
-        internal Named(HolderOwner<T> owner, TagKey<T> key)
+        internal Named(HolderOwner<T> owner, TagKey<T> key, bool emptyNamed = false)
         {
             ArgumentNullException.ThrowIfNull(owner);
             ArgumentNullException.ThrowIfNull(key);
             _owner = owner;
             _key = key;
+            _emptyNamed = emptyNamed;
         }
 
         internal void Bind(IEnumerable<Holder<T>> contents)
@@ -137,9 +139,17 @@ public interface HolderSet<T> : IEnumerable<Holder<T>>
 
         public TagKey<T> Key() => _key;
 
-        protected override List<Holder<T>> Contents() =>
-            _contents ?? throw new InvalidOperationException(
+        protected override List<Holder<T>> Contents()
+        {
+            if (_emptyNamed)
+            {
+                throw new NotSupportedException(
+                    "Tag " + _key + " can't be dereferenced during construction");
+            }
+
+            return _contents ?? throw new InvalidOperationException(
                 "Trying to access unbound tag '" + _key + "' from registry " + _owner);
+        }
 
         public override bool IsBound() => _contents is not null;
 
@@ -173,6 +183,18 @@ public static class HolderSet
     /// <summary>Java <c>HolderSet.empty()</c>.</summary>
     public static HolderSet<T> Empty<T>()
         where T : class => new HolderSet<T>.Direct(new List<Holder<T>>());
+
+    /// <summary>
+    /// Java <c>HolderSet.emptyNamed(owner, key)</c>: a named set whose
+    /// contents cannot be dereferenced during construction.
+    /// </summary>
+    public static HolderSet<T>.Named EmptyNamed<T>(HolderOwner<T> owner, TagKey<T> key)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(key);
+        return new HolderSet<T>.Named(owner, key, emptyNamed: true);
+    }
 
     /// <summary>Java <c>HolderSet.direct(Holder...)</c>.</summary>
     public static HolderSet<T>.Direct Direct<T>(params Holder<T>[] values)

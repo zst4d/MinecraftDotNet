@@ -702,16 +702,26 @@ public class RegistryHolderTests
 
     private sealed class TestProvider(params object[] registries) : HolderLookup.Provider
     {
-        public HolderLookup.RegistryLookup<T>? Lookup<T>(ResourceKey<Registry<T>> key)
-            where T : class
+        public IEnumerable<IResourceKey> ListRegistryKeys()
+        {
+            foreach (object registry in registries)
+            {
+                if (registry is HolderLookup.IRegistryLookup lookup)
+                {
+                    yield return lookup.RegistryKey;
+                }
+            }
+        }
+
+        public HolderLookup.IRegistryLookup? LookupRegistry(IResourceKey key)
         {
             ArgumentNullException.ThrowIfNull(key);
             foreach (object registry in registries)
             {
-                if (registry is HolderLookup.RegistryLookup<T> typed &&
-                    typed.Key().Identifier.Equals(key.Identifier))
+                if (registry is HolderLookup.IRegistryLookup lookup &&
+                    lookup.RegistryKey.Identifier.Equals(key.Identifier))
                 {
-                    return typed;
+                    return lookup;
                 }
             }
 
