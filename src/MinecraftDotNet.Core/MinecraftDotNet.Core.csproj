@@ -3,4 +3,7 @@
     <AssemblyName>MinecraftDotNet.Core</AssemblyName>
     <RootNamespace>MinecraftDotNet</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Nbt/UnicodeCharacterNameData.br" LogicalName="MinecraftDotNet.Nbt.UnicodeCharacterNameData.br" />
+  </ItemGroup>
 </Project>

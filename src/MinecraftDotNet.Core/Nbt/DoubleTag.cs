@@ -4,7 +4,7 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>Port of the Java 26.3 <c>net.minecraft.nbt.DoubleTag</c> record.</remarks>
 public sealed class DoubleTag : NumericTag, IEquatable<DoubleTag>
 {
-    public static readonly TagType Type = new(Tag.TagDouble, "DOUBLE", "TAG_Double");
+    public static readonly TagType Type = new(Tag.TagDouble, "DOUBLE", "TAG_Double", Load, Parse, 8);
 
     public static readonly DoubleTag Zero = new(0.0);
 
@@ -27,6 +27,18 @@ public sealed class DoubleTag : NumericTag, IEquatable<DoubleTag>
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitDouble(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        return visitor.Visit(Value);
+    }
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteDouble(output, Value);
     }
 
     public sbyte ByteValue() => unchecked((sbyte)(Util.Mth.Floor(Value) & 0xFF));
@@ -61,5 +73,20 @@ public sealed class DoubleTag : NumericTag, IEquatable<DoubleTag>
     {
         long bits = double.IsNaN(v) ? 0x7FF8000000000000L : BitConverter.DoubleToInt64Bits(v);
         return unchecked((int)(bits ^ (bits >>> 32)));
+    }
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(16L);
+        return output.Visit(NbtBinary.ReadDouble(input));
+    }
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(16L);
+        return ValueOf(NbtBinary.ReadDouble(input));
     }
 }
