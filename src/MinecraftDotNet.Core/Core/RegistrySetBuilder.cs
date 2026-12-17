@@ -8,8 +8,8 @@ namespace MinecraftDotNet.Core;
 /// <summary>
 /// Builds a registry provider from bootstrap callbacks. Partial port of the
 /// Java 26.3 <c>net.minecraft.core.RegistrySetBuilder</c>.
-/// Ported: adding single-registry bootstraps and building a provider from a
-/// bootstrap context. Not ported: multi-registry bootstraps and patch building.
+/// Ported: adding single- and multi-registry bootstraps and building a provider
+/// from a bootstrap context. Not ported: patch building.
 /// </summary>
 public class RegistrySetBuilder
 {
@@ -24,6 +24,13 @@ public class RegistrySetBuilder
         return this;
     }
 
+    public RegistrySetBuilder Add(MultiRegistryBootstrap bootstrap)
+    {
+        ArgumentNullException.ThrowIfNull(bootstrap);
+        _entries.Add(new MultiRegistryStub(bootstrap));
+        return this;
+    }
+
     public HolderLookup.Provider Build(HolderLookup.Provider context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -34,7 +41,7 @@ public class RegistrySetBuilder
         {
             newRegistry.BindHolders();
             newRegistry.Freeze();
-            newRegistry.ErrorOnMissingHolders(state);
+            newRegistry.ErrorOnMissingHolders(state.AddError);
             bootstrappedRegistries.Add(newRegistry.RegistryLookup);
         }
 
@@ -89,7 +96,21 @@ public class RegistrySetBuilder
         }
     }
 
-    private interface IBootstrappedRegistryState
+    private sealed class MultiRegistryStub(MultiRegistryBootstrap bootstrap) : IRegistryStub
+    {
+        public IEnumerable<RegistryDeclaration> RequiredRegistries() =>
+            bootstrap.RequestedRegistries().Entries.Select(static entry =>
+                new RegistryDeclaration(entry.Key, entry.CreateState));
+
+        public void Apply(BuildState state) => bootstrap.Run(state);
+    }
+
+    internal static IBootstrappedRegistryState CreateBootstrappedRegistryState<T>(
+        ResourceKey<Registry<T>> key)
+        where T : class =>
+        BootstrappedRegistryState<T>.Create(key, Lifecycle.Stable);
+
+    internal interface IBootstrappedRegistryState
     {
         HolderLookup.IRegistryLookup RegistryLookup { get; }
 
@@ -97,7 +118,7 @@ public class RegistrySetBuilder
 
         void Freeze();
 
-        void ErrorOnMissingHolders(BuildState state);
+        void ErrorOnMissingHolders(Action<Exception> addError);
     }
 
     private sealed class BootstrappedRegistryState<T> : IBootstrappedRegistryState
@@ -133,13 +154,13 @@ public class RegistrySetBuilder
 
         public void Freeze() => _registry.Freeze();
 
-        public void ErrorOnMissingHolders(BuildState state)
+        public void ErrorOnMissingHolders(Action<Exception> addError)
         {
             foreach (Holder<T>.Reference element in _registry.ListElements())
             {
                 if (!element.IsBound())
                 {
-                    state.AddError(new InvalidOperationException(
+                    addError(new InvalidOperationException(
                         "No value registered for key " + element.Key().Identifier));
                 }
             }
@@ -178,7 +199,7 @@ public class RegistrySetBuilder
         HolderLookup.Provider contextRegistries,
         HolderLookup.Provider allRegistries,
         Dictionary<Identifier, IBootstrappedRegistryState> bootstrappedRegistries,
-        List<Exception> errors)
+        List<Exception> errors) : MultiRegistryBootstrap.BootstrapGetter
     {
         public HolderLookup.Provider ContextRegistries => contextRegistries;
 
@@ -281,5 +302,9 @@ public class RegistrySetBuilder
 
             return targetRegistry.CreateBootstrapContext(this);
         }
+
+        public BootstrapContext<T> Get<T>(ResourceKey<Registry<T>> key)
+            where T : class =>
+            CreateBootstrap(key);
     }
 }

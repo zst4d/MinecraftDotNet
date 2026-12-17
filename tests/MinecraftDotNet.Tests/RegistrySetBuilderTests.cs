@@ -17,7 +17,15 @@ public class RegistrySetBuilderTests
     private static ResourceKey<Registry<TestValue>> RegistryKey(string path) =>
         ResourceKey.CreateRegistryKey<TestValue>(Identifier.Parse(path));
 
+    private static ResourceKey<Registry<T>> RegistryKey<T>(string path)
+        where T : class =>
+        ResourceKey.CreateRegistryKey<T>(Identifier.Parse(path));
+
     private static ResourceKey<TestValue> Key(ResourceKey<Registry<TestValue>> registry, string path) =>
+        ResourceKey.Create(registry, Identifier.WithDefaultNamespace(path));
+
+    private static ResourceKey<T> Key<T>(ResourceKey<Registry<T>> registry, string path)
+        where T : class =>
         ResourceKey.Create(registry, Identifier.WithDefaultNamespace(path));
 
     private static TagKey<TestValue> Tag(ResourceKey<Registry<TestValue>> registry, string path) =>
@@ -97,6 +105,88 @@ public class RegistrySetBuilderTests
         Assert.Equal(
             new[] { "minecraft:builder_context", "minecraft:builder_new" },
             result.ListRegistryKeys().Select(static key => key.Identifier.ToString()).Order().ToArray());
+    }
+
+    [Fact]
+    public void Build_runs_multi_registry_bootstrap_across_registry_types()
+    {
+        ResourceKey<Registry<TestValue>> firstKey = RegistryKey("multi_first");
+        ResourceKey<Registry<OtherValue>> secondKey = RegistryKey<OtherValue>("multi_second");
+        ResourceKey<TestValue> alphaKey = Key(firstKey, "alpha");
+        ResourceKey<OtherValue> betaKey = Key(secondKey, "beta");
+        var alpha = new TestValue("alpha");
+        var beta = new OtherValue("beta");
+        Holder<TestValue>.Reference? alphaPreview = null;
+        Holder<TestValue>.Reference? alphaRegistered = null;
+        var bootstrap = new TestMultiRegistryBootstrap(
+            new RegistryKeySet().Add(firstKey).Add(secondKey),
+            registries =>
+            {
+                BootstrapContext<TestValue> first = registries.Get(firstKey);
+                BootstrapContext<OtherValue> second = registries.Get(secondKey);
+                alphaPreview = first.Lookup<TestValue>(firstKey).GetOrThrow(alphaKey);
+                alphaRegistered = first.Register(alphaKey, alpha);
+                Assert.Same(alphaPreview, alphaRegistered);
+                Assert.Same(alphaPreview, second.Lookup<TestValue>(firstKey).GetOrThrow(alphaKey));
+                second.Register(betaKey, beta);
+            });
+        var builder = new RegistrySetBuilder().Add(bootstrap);
+
+        HolderLookup.Provider result = builder.Build(EmptyProvider());
+
+        Assert.Same(alphaPreview, alphaRegistered);
+        Assert.True(alphaPreview!.IsBound());
+        Assert.Same(alpha, alphaPreview.Value());
+        Assert.Same(alphaPreview, result.LookupOrThrow(firstKey).GetOrThrow(alphaKey));
+        Assert.Same(beta, result.LookupOrThrow(secondKey).GetOrThrow(betaKey).Value());
+        Assert.Equal(
+            new[] { "minecraft:multi_first", "minecraft:multi_second" },
+            result.ListRegistryKeys().Select(static key => key.Identifier.ToString()).Order().ToArray());
+    }
+
+    [Fact]
+    public void Build_merges_multi_registry_bootstrap_with_single_entries()
+    {
+        ResourceKey<Registry<TestValue>> sharedKey = RegistryKey("multi_shared");
+        ResourceKey<Registry<OtherValue>> otherKey = RegistryKey<OtherValue>("multi_other");
+        ResourceKey<TestValue> alphaKey = Key(sharedKey, "alpha");
+        ResourceKey<TestValue> betaKey = Key(sharedKey, "beta");
+        ResourceKey<OtherValue> gammaKey = Key(otherKey, "gamma");
+        var alpha = new TestValue("alpha");
+        var beta = new TestValue("beta");
+        var gamma = new OtherValue("gamma");
+        var bootstrap = new TestMultiRegistryBootstrap(
+            new RegistryKeySet().Add(sharedKey).Add(otherKey),
+            registries =>
+            {
+                registries.Get(sharedKey).Register(betaKey, beta);
+                registries.Get(otherKey).Register(gammaKey, gamma);
+            });
+        var builder = new RegistrySetBuilder()
+            .Add(sharedKey, context => context.Register(alphaKey, alpha))
+            .Add(bootstrap);
+
+        HolderLookup.Provider result = builder.Build(EmptyProvider());
+        HolderLookup.RegistryLookup<TestValue> shared = result.LookupOrThrow(sharedKey);
+
+        Assert.Same(alpha, shared.GetOrThrow(alphaKey).Value());
+        Assert.Same(beta, shared.GetOrThrow(betaKey).Value());
+        Assert.Same(gamma, result.LookupOrThrow(otherKey).GetOrThrow(gammaKey).Value());
+    }
+
+    [Fact]
+    public void Build_reports_unknown_registry_requested_from_multi_bootstrap()
+    {
+        ResourceKey<Registry<TestValue>> requestedKey = RegistryKey("multi_requested");
+        ResourceKey<Registry<OtherValue>> missingKey = RegistryKey<OtherValue>("multi_missing");
+        var bootstrap = new TestMultiRegistryBootstrap(
+            new RegistryKeySet().Add(requestedKey),
+            registries => registries.Get(missingKey));
+        var builder = new RegistrySetBuilder().Add(bootstrap);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => builder.Build(EmptyProvider()));
+        Assert.Equal("No registry named minecraft:multi_missing", error.Message);
     }
 
     [Fact]
@@ -272,4 +362,13 @@ public class RegistrySetBuilderTests
     }
 
     private sealed record OtherValue(string Name);
+
+    private sealed class TestMultiRegistryBootstrap(
+        RegistryKeySet requestedRegistries,
+        Action<MultiRegistryBootstrap.BootstrapGetter> run) : MultiRegistryBootstrap
+    {
+        public RegistryKeySet RequestedRegistries() => requestedRegistries;
+
+        public void Run(MultiRegistryBootstrap.BootstrapGetter registries) => run(registries);
+    }
 }
