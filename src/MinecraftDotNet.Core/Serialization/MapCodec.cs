@@ -10,8 +10,17 @@ public abstract class MapCodec<T>
     public DataResult<TOps> EncodeStart<TOps>(DynamicOps<TOps> ops, T input) =>
         Encode(input, ops, ops.MapBuilder()).Build(ops.Empty());
 
-    public virtual MapCodec<S> ComapFlatMap<S>(Func<T, DataResult<S>> to, Func<S, T> from) =>
-        new ComapFlatMapMapCodec<T, S>(this, to, from);
+    public virtual MapCodec<S> Xmap<S>(Func<T, S> to, Func<S, T> from) =>
+        new XmapMapCodec<T, S>(this, to, from);
+
+    public virtual MapCodec<S> FlatXmap<S>(Func<T, DataResult<S>> to, Func<S, DataResult<T>> from) =>
+        new FlatXmapMapCodec<T, S>(this, to, from);
+
+    public virtual MapCodec<T> Validate(Func<T, DataResult<T>> checker) =>
+        FlatXmap(checker, checker);
+
+    /// <summary>Wraps this map codec as a codec that reads and writes a whole map (compound).</summary>
+    public virtual Codec<T> Codec() => new MapCodecCodec<T>(this);
 }
 
 internal sealed class FieldCodec<T> : MapCodec<T>
@@ -43,13 +52,33 @@ internal sealed class FieldCodec<T> : MapCodec<T>
     }
 }
 
-internal sealed class ComapFlatMapMapCodec<A, S> : MapCodec<S>
+internal sealed class XmapMapCodec<A, S> : MapCodec<S>
+{
+    private readonly MapCodec<A> _inner;
+    private readonly Func<A, S> _to;
+    private readonly Func<S, A> _from;
+
+    public XmapMapCodec(MapCodec<A> inner, Func<A, S> to, Func<S, A> from)
+    {
+        _inner = inner;
+        _to = to;
+        _from = from;
+    }
+
+    public override DataResult<S> Decode<TOps>(DynamicOps<TOps> ops, MapLike<TOps> input) =>
+        _inner.Decode(ops, input).Map(_to);
+
+    public override RecordBuilder<TOps> Encode<TOps>(S input, DynamicOps<TOps> ops, RecordBuilder<TOps> prefix) =>
+        _inner.Encode(_from(input), ops, prefix);
+}
+
+internal sealed class FlatXmapMapCodec<A, S> : MapCodec<S>
 {
     private readonly MapCodec<A> _inner;
     private readonly Func<A, DataResult<S>> _to;
-    private readonly Func<S, A> _from;
+    private readonly Func<S, DataResult<A>> _from;
 
-    public ComapFlatMapMapCodec(MapCodec<A> inner, Func<A, DataResult<S>> to, Func<S, A> from)
+    public FlatXmapMapCodec(MapCodec<A> inner, Func<A, DataResult<S>> to, Func<S, DataResult<A>> from)
     {
         _inner = inner;
         _to = to;
@@ -59,6 +88,27 @@ internal sealed class ComapFlatMapMapCodec<A, S> : MapCodec<S>
     public override DataResult<S> Decode<TOps>(DynamicOps<TOps> ops, MapLike<TOps> input) =>
         _inner.Decode(ops, input).FlatMap(_to);
 
-    public override RecordBuilder<TOps> Encode<TOps>(S input, DynamicOps<TOps> ops, RecordBuilder<TOps> prefix) =>
-        _inner.Encode(_from(input), ops, prefix);
+    public override RecordBuilder<TOps> Encode<TOps>(S input, DynamicOps<TOps> ops, RecordBuilder<TOps> prefix)
+    {
+        DataResult<A> fromResult = _from(input);
+        RecordBuilder<TOps> builder = prefix.WithErrorsFrom(fromResult);
+        return fromResult.IsSuccess
+            ? _inner.Encode(fromResult.Result()!, ops, builder)
+            : builder;
+    }
+}
+
+internal sealed class MapCodecCodec<A> : Codec<A>
+{
+    private readonly MapCodec<A> _codec;
+
+    public MapCodecCodec(MapCodec<A> codec) => _codec = codec;
+
+    public override DataResult<Pair<A, TOps>> Decode<TOps>(DynamicOps<TOps> ops, TOps input) =>
+        ops.GetMap(input)
+            .FlatMap(map => _codec.Decode(ops, map))
+            .Map(value => Pair<A, TOps>.Of(value, input));
+
+    public override DataResult<TOps> Encode<TOps>(A input, DynamicOps<TOps> ops, TOps prefix) =>
+        _codec.Encode(input, ops, ops.MapBuilder()).Build(prefix);
 }

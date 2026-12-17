@@ -20,8 +20,35 @@ public abstract class Codec<T>
     public virtual Codec<S> ComapFlatMap<S>(Func<T, DataResult<S>> to, Func<S, T> from) =>
         new ComapFlatMapCodec<T, S>(this, to, from);
 
-    public virtual Codec<S> Xmap<S>(Func<T, S> to, Func<S, T> from) =>
-        new XmapCodec<T, S>(this, to, from);
+    public virtual Codec<S> FlatComapMap<S>(Func<T, S> to, Func<S, DataResult<T>> from) =>
+        new FlatComapMapCodec<T, S>(this, to, from);
+
+    public virtual Codec<S> FlatXmap<S>(Func<T, DataResult<S>> to, Func<S, DataResult<T>> from) =>
+        new FlatXmapCodec<T, S>(this, to, from);
+
+    public virtual Codec<T> Validate(Func<T, DataResult<T>> checker) =>
+        FlatXmap(checker, checker);
+
+    public virtual Codec<List<T>> ListOf() => Codec.List(this);
+
+    public virtual MapCodec<Optional<T>> OptionalFieldOf(string name) =>
+        Codec.OptionalField(name, this, false);
+
+    public virtual MapCodec<T> OptionalFieldOf(string name, T defaultValue) =>
+        OptionalFieldOf(name, defaultValue, false);
+
+    public virtual MapCodec<Optional<T>> LenientOptionalFieldOf(string name) =>
+        Codec.OptionalField(name, this, true);
+
+    public virtual MapCodec<T> LenientOptionalFieldOf(string name, T defaultValue) =>
+        OptionalFieldOf(name, defaultValue, true);
+
+    private MapCodec<T> OptionalFieldOf(string name, T defaultValue, bool lenient) =>
+        Codec.OptionalField(name, this, lenient).Xmap(
+            optional => optional.OrElse(defaultValue),
+            value => EqualityComparer<T>.Default.Equals(value, defaultValue)
+                ? Optional<T>.Empty
+                : Optional<T>.Of(value));
 }
 
 /// <summary>Static codec helpers and common codecs.</summary>
@@ -44,6 +71,33 @@ public static class Codec
     public static readonly Codec<double> Double = new DoubleCodec();
 
     public static readonly Codec<string> String = new StringCodec();
+
+    public static Codec<List<T>> List<T>(Codec<T> elementCodec) =>
+        new ListCodec<T>(elementCodec, 0, int.MaxValue);
+
+    public static Codec<List<T>> List<T>(Codec<T> elementCodec, int minSize, int maxSize) =>
+        new ListCodec<T>(elementCodec, minSize, maxSize);
+
+    public static MapCodec<Optional<T>> OptionalField<T>(string name, Codec<T> elementCodec, bool lenient) =>
+        new OptionalFieldCodec<T>(name, elementCodec, lenient);
+
+    /// <summary>
+    /// Codec for a value named by a string, using the two directions of a string
+    /// mapping. Port of the DataFixerUpper <c>Codec.stringResolver</c>.
+    /// </summary>
+    public static Codec<E> StringResolver<E>(Func<E, string?> toString, Func<string, E?> fromString)
+        where E : class
+    {
+        ArgumentNullException.ThrowIfNull(toString);
+        ArgumentNullException.ThrowIfNull(fromString);
+        return String.FlatXmap(
+            name => fromString(name) is { } value
+                ? DataResult<E>.Success(value)
+                : DataResult<E>.Error(() => "Unknown element name: " + name),
+            value => toString(value) is { } name
+                ? DataResult<string>.Success(name)
+                : DataResult<string>.Error(() => "Element with unknown name: " + value));
+    }
 }
 
 internal sealed class PassthroughCodec : Codec<Dynamic<Tag>>
@@ -104,13 +158,13 @@ internal sealed class ComapFlatMapCodec<A, S> : Codec<S>
         _inner.Encode(_from(input), ops, prefix);
 }
 
-internal sealed class XmapCodec<A, S> : Codec<S>
+internal sealed class FlatComapMapCodec<A, S> : Codec<S>
 {
     private readonly Codec<A> _inner;
     private readonly Func<A, S> _to;
-    private readonly Func<S, A> _from;
+    private readonly Func<S, DataResult<A>> _from;
 
-    public XmapCodec(Codec<A> inner, Func<A, S> to, Func<S, A> from)
+    public FlatComapMapCodec(Codec<A> inner, Func<A, S> to, Func<S, DataResult<A>> from)
     {
         _inner = inner;
         _to = to;
@@ -118,10 +172,31 @@ internal sealed class XmapCodec<A, S> : Codec<S>
     }
 
     public override DataResult<Pair<S, TOps>> Decode<TOps>(DynamicOps<TOps> ops, TOps input) =>
-        _inner.Decode(ops, input).Map(pair => pair.MapFirst(_to));
+        _inner.Decode(ops, input).Map(pair => Pair<S, TOps>.Of(_to(pair.First), pair.Second));
 
     public override DataResult<TOps> Encode<TOps>(S input, DynamicOps<TOps> ops, TOps prefix) =>
-        _inner.Encode(_from(input), ops, prefix);
+        _from(input).FlatMap(value => _inner.Encode(value, ops, prefix));
+}
+
+internal sealed class FlatXmapCodec<A, S> : Codec<S>
+{
+    private readonly Codec<A> _inner;
+    private readonly Func<A, DataResult<S>> _to;
+    private readonly Func<S, DataResult<A>> _from;
+
+    public FlatXmapCodec(Codec<A> inner, Func<A, DataResult<S>> to, Func<S, DataResult<A>> from)
+    {
+        _inner = inner;
+        _to = to;
+        _from = from;
+    }
+
+    public override DataResult<Pair<S, TOps>> Decode<TOps>(DynamicOps<TOps> ops, TOps input) =>
+        _inner.Decode(ops, input).FlatMap(pair =>
+            _to(pair.First).Map(value => Pair<S, TOps>.Of(value, pair.Second)));
+
+    public override DataResult<TOps> Encode<TOps>(S input, DynamicOps<TOps> ops, TOps prefix) =>
+        _from(input).FlatMap(value => _inner.Encode(value, ops, prefix));
 }
 
 internal sealed class BoolCodec : Codec<bool>

@@ -21,7 +21,7 @@ public abstract class RecordBuilder<T>
 
     public virtual RecordBuilder<T> Add(string key, DataResult<T> value) => Add(Ops.CreateString(key), value);
 
-    public virtual RecordBuilder<T> SetLifecycle(object lifecycle) => this;
+    public virtual RecordBuilder<T> SetLifecycle(Lifecycle lifecycle) => this;
 
     public virtual RecordBuilder<T> MapError(Func<string, string> onError) => this;
 
@@ -55,7 +55,7 @@ public abstract class RecordBuilder<T>
             return this;
         }
 
-        public override RecordBuilder<T> SetLifecycle(object lifecycle)
+        public override RecordBuilder<T> SetLifecycle(Lifecycle lifecycle)
         {
             Builder = Builder.SetLifecycle(lifecycle);
             return this;

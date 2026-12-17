@@ -33,4 +33,41 @@ public static class Util
             (list[i - 1], list[swapTo]) = (list[swapTo], list[i - 1]);
         }
     }
+
+    /// <summary>
+    /// Java <c>Util.createIndexLookup</c>: returns the index of a value in the list,
+    /// or -1 when it is not in the list. Lists shorter than 8 use a linear search
+    /// and return the first match. Larger lists use a dictionary, so a duplicate
+    /// value resolves to its last index.
+    /// </summary>
+    public static Func<T, int> CreateIndexLookup<T>(IReadOnlyList<T> values)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        int size = values.Count;
+        if (size < 8)
+        {
+            return value =>
+            {
+                var comparer = EqualityComparer<T>.Default;
+                for (int i = 0; i < size; i++)
+                {
+                    if (comparer.Equals(values[i], value))
+                    {
+                        return i;
+                    }
+                }
+
+                return -1;
+            };
+        }
+
+        var lookup = new Dictionary<T, int>(size);
+        for (int i = 0; i < size; i++)
+        {
+            lookup[values[i]] = i;
+        }
+
+        return value => lookup.TryGetValue(value, out int index) ? index : -1;
+    }
 }

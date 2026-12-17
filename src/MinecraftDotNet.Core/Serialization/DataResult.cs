@@ -3,6 +3,8 @@ namespace MinecraftDotNet.Serialization;
 /// <summary>
 /// The result of an encode or decode operation. A result is either a success with
 /// a value, or an error with a message and an optional partial value.
+/// Port of the Java <c>com.mojang.serialization.DataResult</c>, including its
+/// monoidal lifecycle marker.
 /// </summary>
 public abstract class DataResult<T>
 {
@@ -16,54 +18,114 @@ public abstract class DataResult<T>
 
     public abstract bool HasPartial { get; }
 
+    public abstract Lifecycle Lifecycle { get; }
+
     public bool HasResultOrPartial => IsSuccess || HasPartial;
 
     public abstract DataResult<T> MapError(Func<string, string> mapper);
 
     public abstract DataResult<T> SetPartial(T value);
 
-    public static DataResult<T> Success(T value) => new SuccessValue(value);
+    public abstract DataResult<T> SetLifecycle(Lifecycle lifecycle);
 
-    public static DataResult<T> Error(string message) => new ErrorValue(message, default, false);
+    internal abstract Func<string> MessageSupplier { get; }
 
-    public static DataResult<T> Error(string message, T partialValue) => new ErrorValue(message, partialValue, true);
+    public DataResult<T> AddLifecycle(Lifecycle lifecycle)
+    {
+        ArgumentNullException.ThrowIfNull(lifecycle);
+        return SetLifecycle(Lifecycle.Add(lifecycle));
+    }
 
-    public static DataResult<T> Error(Func<string> message) => new ErrorValue(message(), default, false);
+    public static DataResult<T> Success(T value) =>
+        Success(value, MinecraftDotNet.Serialization.Lifecycle.Experimental);
 
-    public static DataResult<T> Error(Func<string> message, T partialValue) => new ErrorValue(message(), partialValue, true);
+    public static DataResult<T> Success(T value, Lifecycle lifecycle) => new SuccessValue(value, lifecycle);
+
+    public static DataResult<T> Error(string message) => Error(() => message);
+
+    public static DataResult<T> Error(string message, Lifecycle lifecycle) => Error(() => message, lifecycle);
+
+    public static DataResult<T> Error(string message, T partialValue) => Error(() => message, partialValue);
+
+    public static DataResult<T> Error(string message, T partialValue, Lifecycle lifecycle) =>
+        Error(() => message, partialValue, lifecycle);
+
+    public static DataResult<T> Error(Func<string> message) =>
+        Error(message, MinecraftDotNet.Serialization.Lifecycle.Experimental);
+
+    public static DataResult<T> Error(Func<string> message, Lifecycle lifecycle) =>
+        new ErrorValue(message, default, false, lifecycle);
+
+    public static DataResult<T> Error(Func<string> message, T partialValue) =>
+        Error(message, partialValue, MinecraftDotNet.Serialization.Lifecycle.Experimental);
+
+    public static DataResult<T> Error(Func<string> message, T partialValue, Lifecycle lifecycle) =>
+        new ErrorValue(message, partialValue, true, lifecycle);
 
     public DataResult<TNew> Map<TNew>(Func<T, TNew> mapper) =>
         IsSuccess
-            ? DataResult<TNew>.Success(mapper(Result()!))
+            ? DataResult<TNew>.Success(mapper(Result()!), Lifecycle)
             : HasPartial
-                ? DataResult<TNew>.Error(ErrorMessage!, mapper(PartialValue!))
-                : DataResult<TNew>.Error(ErrorMessage!);
+                ? DataResult<TNew>.Error(MessageSupplier, mapper(PartialValue!), Lifecycle)
+                : DataResult<TNew>.Error(MessageSupplier, Lifecycle);
 
     public DataResult<TNew> FlatMap<TNew>(Func<T, DataResult<TNew>> mapper)
     {
         if (IsSuccess)
         {
-            return mapper(Result()!);
+            return mapper(Result()!).AddLifecycle(Lifecycle);
         }
 
         if (!HasPartial)
         {
-            return DataResult<TNew>.Error(ErrorMessage!);
+            return DataResult<TNew>.Error(MessageSupplier, Lifecycle);
         }
 
         DataResult<TNew> second = mapper(PartialValue!);
-        string firstMessage = ErrorMessage!;
+        Lifecycle combined = Lifecycle.Add(second.Lifecycle);
         if (second.IsSuccess)
         {
-            return DataResult<TNew>.Error(firstMessage, second.Result()!);
+            return DataResult<TNew>.Error(MessageSupplier, second.Result()!, combined);
         }
 
-        string secondMessage = second.ErrorMessage!;
-        TNew? secondPartial = second.HasPartial ? second.PartialValue : default;
-        bool hasSecondPartial = second.HasPartial;
-        return hasSecondPartial
-            ? DataResult<TNew>.Error(firstMessage + "; " + secondMessage, secondPartial!)
-            : DataResult<TNew>.Error(firstMessage + "; " + secondMessage);
+        Func<string> firstSupplier = MessageSupplier;
+        Func<string> secondSupplier = second.MessageSupplier;
+        Func<string> messageSupplier = () => firstSupplier() + "; " + secondSupplier();
+        return second.HasPartial
+            ? DataResult<TNew>.Error(messageSupplier, second.PartialValue!, combined)
+            : DataResult<TNew>.Error(messageSupplier, combined);
+    }
+
+    public DataResult<S> Apply2stable<R2, S>(Func<T, R2, S> function, DataResult<R2> second)
+    {
+        if (IsSuccess && second.IsSuccess)
+        {
+            return DataResult<S>.Success(
+                function(Result()!, second.Result()!),
+                MinecraftDotNet.Serialization.Lifecycle.Stable.Add(Lifecycle).Add(second.Lifecycle));
+        }
+
+        Lifecycle combined = second.Lifecycle.Add(Lifecycle);
+        if (IsSuccess)
+        {
+            return second.HasPartial
+                ? DataResult<S>.Error(second.MessageSupplier, function(Result()!, second.PartialValue!), combined)
+                : DataResult<S>.Error(second.MessageSupplier, combined);
+        }
+
+        if (second.IsSuccess)
+        {
+            return HasPartial
+                ? DataResult<S>.Error(MessageSupplier, function(PartialValue!, second.Result()!), combined)
+                : DataResult<S>.Error(MessageSupplier, combined);
+        }
+
+        Func<string> firstSupplier = MessageSupplier;
+        Func<string> secondSupplier = second.MessageSupplier;
+        Func<string> messageSupplier = () => secondSupplier() + "; " + firstSupplier();
+        return HasPartial && second.HasPartial
+            ? DataResult<S>.Error(messageSupplier, function(PartialValue!, second.PartialValue!), combined)
+            : DataResult<S>.Error(messageSupplier, combined);
     }
 
     public T? ResultOrPartial()
@@ -81,16 +143,6 @@ public abstract class DataResult<T>
         return default;
     }
 
-    public T? ResultOrPartial(Action<string> onError)
-    {
-        if (!IsSuccess && ErrorMessage is not null)
-        {
-            onError(ErrorMessage);
-        }
-
-        return ResultOrPartial();
-    }
-
     public T GetOrThrow()
     {
         if (IsSuccess)
@@ -101,51 +153,6 @@ public abstract class DataResult<T>
         throw new InvalidOperationException(ErrorMessage ?? "DataResult failed");
     }
 
-    public T GetPartialOrThrow()
-    {
-        if (IsSuccess)
-        {
-            return Result()!;
-        }
-
-        if (HasPartial)
-        {
-            return PartialValue!;
-        }
-
-        throw new InvalidOperationException(ErrorMessage ?? "DataResult failed");
-    }
-
-    public T GetOrThrow<TException>(Func<string, TException> exceptionFactory) where TException : Exception
-    {
-        if (IsSuccess)
-        {
-            return Result()!;
-        }
-
-        throw exceptionFactory(ErrorMessage ?? "DataResult failed");
-    }
-
-    public DataResult<T> IfSuccess(Action<T> action)
-    {
-        if (IsSuccess)
-        {
-            action(Result()!);
-        }
-
-        return this;
-    }
-
-    public DataResult<T> IfError(Action<DataResult<T>> action)
-    {
-        if (!IsSuccess)
-        {
-            action(this);
-        }
-
-        return this;
-    }
-
     public DataResult<T> PromotePartial(Action<string> onError)
     {
         if (IsSuccess)
@@ -154,18 +161,20 @@ public abstract class DataResult<T>
         }
 
         onError(ErrorMessage ?? string.Empty);
-        return HasPartial ? Success(PartialValue!) : this;
+        return HasPartial ? Success(PartialValue!, Lifecycle) : this;
     }
-
-    public DataResult<T> SetLifecycle(object lifecycle) => this;
-
-    private DataResult<T> AddLifecycle(DataResult<T> other) => this;
 
     private sealed class SuccessValue : DataResult<T>
     {
         private readonly T _value;
+        private readonly Lifecycle _lifecycle;
 
-        public SuccessValue(T value) => _value = value;
+        public SuccessValue(T value, Lifecycle lifecycle)
+        {
+            ArgumentNullException.ThrowIfNull(lifecycle);
+            _value = value;
+            _lifecycle = lifecycle;
+        }
 
         public override bool IsSuccess => true;
 
@@ -177,37 +186,65 @@ public abstract class DataResult<T>
 
         public override bool HasPartial => false;
 
+        public override Lifecycle Lifecycle => _lifecycle;
+
+        internal override Func<string> MessageSupplier =>
+            throw new InvalidOperationException("Success results have no error message");
+
         public override DataResult<T> MapError(Func<string, string> mapper) => this;
 
         public override DataResult<T> SetPartial(T value) => this;
+
+        public override DataResult<T> SetLifecycle(Lifecycle lifecycle)
+        {
+            ArgumentNullException.ThrowIfNull(lifecycle);
+            return _lifecycle.Equals(lifecycle) ? this : new SuccessValue(_value, lifecycle);
+        }
     }
 
     private sealed class ErrorValue : DataResult<T>
     {
-        private readonly string _message;
+        private readonly Func<string> _messageSupplier;
         private readonly T? _partial;
         private readonly bool _hasPartial;
+        private readonly Lifecycle _lifecycle;
 
-        public ErrorValue(string message, T? partial, bool hasPartial)
+        public ErrorValue(Func<string> messageSupplier, T? partial, bool hasPartial, Lifecycle lifecycle)
         {
-            _message = message;
+            ArgumentNullException.ThrowIfNull(messageSupplier);
+            ArgumentNullException.ThrowIfNull(lifecycle);
+            _messageSupplier = messageSupplier;
             _partial = partial;
             _hasPartial = hasPartial;
+            _lifecycle = lifecycle;
         }
 
         public override bool IsSuccess => false;
 
         public override T? Result() => default;
 
-        public override string? ErrorMessage => _message;
+        public override string? ErrorMessage => _messageSupplier();
 
         public override T? PartialValue => _partial;
 
         public override bool HasPartial => _hasPartial;
 
-        public override DataResult<T> MapError(Func<string, string> mapper) =>
-            new ErrorValue(mapper(_message), _partial, _hasPartial);
+        public override Lifecycle Lifecycle => _lifecycle;
 
-        public override DataResult<T> SetPartial(T value) => new ErrorValue(_message, value, true);
+        internal override Func<string> MessageSupplier => _messageSupplier;
+
+        public override DataResult<T> MapError(Func<string, string> mapper) =>
+            new ErrorValue(() => mapper(_messageSupplier()), _partial, _hasPartial, _lifecycle);
+
+        public override DataResult<T> SetPartial(T value) =>
+            new ErrorValue(_messageSupplier, value, true, _lifecycle);
+
+        public override DataResult<T> SetLifecycle(Lifecycle lifecycle)
+        {
+            ArgumentNullException.ThrowIfNull(lifecycle);
+            return _lifecycle.Equals(lifecycle)
+                ? this
+                : new ErrorValue(_messageSupplier, _partial, _hasPartial, lifecycle);
+        }
     }
 }

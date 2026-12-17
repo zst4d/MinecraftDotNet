@@ -78,133 +78,93 @@ public abstract class DynamicOps<T>
 
     public abstract DataResult<IEnumerable<Pair<T, T>>> GetMapValues(T input);
 
-    public virtual DataResult<MapLike<T>> GetMap(T input)
-    {
-        DataResult<IEnumerable<Pair<T, T>>> values = GetMapValues(input);
-        if (!values.IsSuccess)
-        {
-            return DataResult<MapLike<T>>.Error(values.ErrorMessage!);
-        }
+    public virtual DataResult<MapLike<T>> GetMap(T input) =>
+        GetMapValues(input).FlatMap(entries =>
+            DataResult<MapLike<T>>.Success(MapLike<T>.ForMap(entries, this)));
 
-        return DataResult<MapLike<T>>.Success(MapLike<T>.ForMap(values.Result()!, this));
-    }
-
-    public virtual DataResult<Action<Action<T, T>>> GetMapEntries(T input)
-    {
-        DataResult<MapLike<T>> map = GetMap(input);
-        if (!map.IsSuccess)
+    public virtual DataResult<Action<Action<T, T>>> GetMapEntries(T input) =>
+        GetMapValues(input).Map(entries => (Action<Action<T, T>>)(consumer =>
         {
-            return DataResult<Action<Action<T, T>>>.Error(map.ErrorMessage!);
-        }
-
-        MapLike<T> mapLike = map.Result()!;
-        return DataResult<Action<Action<T, T>>>.Success(consumer =>
-        {
-            foreach (Pair<T, T> entry in mapLike.Entries())
+            foreach (Pair<T, T> entry in entries)
             {
                 consumer(entry.First, entry.Second);
             }
-        });
-    }
+        }));
 
     public abstract T CreateMap(IEnumerable<Pair<T, T>> map);
 
     public abstract DataResult<IEnumerable<T>> GetStream(T input);
 
-    public virtual DataResult<Action<Action<T>>> GetList(T input)
-    {
-        DataResult<IEnumerable<T>> stream = GetStream(input);
-        if (!stream.IsSuccess)
+    public virtual DataResult<Action<Action<T>>> GetList(T input) =>
+        GetStream(input).Map(stream => (Action<Action<T>>)(consumer =>
         {
-            return DataResult<Action<Action<T>>>.Error(stream.ErrorMessage!);
-        }
-
-        IEnumerable<T> values = stream.Result()!;
-        return DataResult<Action<Action<T>>>.Success(consumer =>
-        {
-            foreach (T value in values)
+            foreach (T value in stream)
             {
                 consumer(value);
             }
-        });
-    }
+        }));
 
     public abstract T CreateList(IEnumerable<T> input);
 
-    public virtual DataResult<byte[]> GetByteBuffer(T input)
-    {
-        DataResult<IEnumerable<T>> stream = GetStream(input);
-        if (!stream.IsSuccess)
+    public virtual DataResult<byte[]> GetByteBuffer(T input) =>
+        GetStream(input).FlatMap(stream =>
         {
-            return DataResult<byte[]>.Error(stream.ErrorMessage!);
-        }
+            List<T> values = stream.ToList();
+            if (!values.All(value => GetNumberValue(value).IsSuccess))
+            {
+                return DataResult<byte[]>.Error(() => $"Some elements are not bytes: {input}");
+            }
 
-        List<T> values = stream.Result()!.ToList();
-        if (!values.All(value => GetNumberValue(value).IsSuccess))
-        {
-            return DataResult<byte[]>.Error(() => $"Some elements are not bytes: {input}");
-        }
+            byte[] bytes = new byte[values.Count];
+            for (int i = 0; i < values.Count; i++)
+            {
+                bytes[i] = (byte)Numeric.ToSByte(GetNumberValue(values[i]).Result()!);
+            }
 
-        byte[] bytes = new byte[values.Count];
-        for (int i = 0; i < values.Count; i++)
-        {
-            bytes[i] = (byte)Numeric.ToSByte(GetNumberValue(values[i]).Result()!);
-        }
-
-        return DataResult<byte[]>.Success(bytes);
-    }
+            return DataResult<byte[]>.Success(bytes);
+        });
 
     public virtual T CreateByteList(byte[] input) =>
         CreateList(input.Select(value => CreateByte(unchecked((sbyte)value))));
 
-    public virtual DataResult<int[]> GetIntStream(T input)
-    {
-        DataResult<IEnumerable<T>> stream = GetStream(input);
-        if (!stream.IsSuccess)
+    public virtual DataResult<int[]> GetIntStream(T input) =>
+        GetStream(input).FlatMap(stream =>
         {
-            return DataResult<int[]>.Error(stream.ErrorMessage!);
-        }
+            List<T> values = stream.ToList();
+            if (!values.All(value => GetNumberValue(value).IsSuccess))
+            {
+                return DataResult<int[]>.Error(() => $"Some elements are not ints: {input}");
+            }
 
-        List<T> values = stream.Result()!.ToList();
-        if (!values.All(value => GetNumberValue(value).IsSuccess))
-        {
-            return DataResult<int[]>.Error(() => $"Some elements are not ints: {input}");
-        }
+            int[] result = new int[values.Count];
+            for (int i = 0; i < values.Count; i++)
+            {
+                result[i] = Numeric.ToInt32(GetNumberValue(values[i]).Result()!);
+            }
 
-        int[] result = new int[values.Count];
-        for (int i = 0; i < values.Count; i++)
-        {
-            result[i] = Numeric.ToInt32(GetNumberValue(values[i]).Result()!);
-        }
-
-        return DataResult<int[]>.Success(result);
-    }
+            return DataResult<int[]>.Success(result);
+        });
 
     public virtual T CreateIntList(IEnumerable<int> input) =>
         CreateList(input.Select(CreateInt));
 
-    public virtual DataResult<long[]> GetLongStream(T input)
-    {
-        DataResult<IEnumerable<T>> stream = GetStream(input);
-        if (!stream.IsSuccess)
+    public virtual DataResult<long[]> GetLongStream(T input) =>
+        GetStream(input).FlatMap(stream =>
         {
-            return DataResult<long[]>.Error(stream.ErrorMessage!);
-        }
+            List<T> values = stream.ToList();
+            if (!values.All(value => GetNumberValue(value).IsSuccess))
+            {
+                return DataResult<long[]>.Error(() => $"Some elements are not longs: {input}");
+            }
 
-        List<T> values = stream.Result()!.ToList();
-        if (!values.All(value => GetNumberValue(value).IsSuccess))
-        {
-            return DataResult<long[]>.Error(() => $"Some elements are not longs: {input}");
-        }
+            long[] result = new long[values.Count];
+            for (int i = 0; i < values.Count; i++)
+            {
+                result[i] = Numeric.ToInt64(GetNumberValue(values[i]).Result()!);
+            }
 
-        long[] result = new long[values.Count];
-        for (int i = 0; i < values.Count; i++)
-        {
-            result[i] = Numeric.ToInt64(GetNumberValue(values[i]).Result()!);
-        }
-
-        return DataResult<long[]>.Success(result);
-    }
+            return DataResult<long[]>.Success(result);
+        });
 
     public virtual T CreateLongList(IEnumerable<long> input) =>
         CreateList(input.Select(CreateLong));
@@ -232,6 +192,8 @@ public abstract class DynamicOps<T>
         GetGeneric(input, key).FlatMap(value => MergeToMap(input, key, function(value))).Result() ?? input;
 
     public virtual RecordBuilder<T> MapBuilder() => new MapRecordBuilder<T>(this);
+
+    public virtual ListBuilder<T> ListBuilder() => new ListBuilder<T>.Builder(this);
 
     public virtual U ConvertList<U>(DynamicOps<U> outOps, T input)
     {
