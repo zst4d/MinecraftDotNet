@@ -197,6 +197,25 @@ public class NbtCodecTests
     }
 
     [Fact]
+    public void DynamicOps_get_map_reports_duplicate_keys_like_java()
+    {
+        var ops = new ForwardingOps(
+            _ => DataResult<IEnumerable<Pair<string, string>>>.Success(new[]
+            {
+                Pair<string, string>.Of("key", "first"),
+                Pair<string, string>.Of("key", "second"),
+            }),
+            _ => DataResult<IEnumerable<string>>.Success(Array.Empty<string>()));
+
+        DataResult<MapLike<string>> map = ops.GetMap("input");
+
+        Assert.False(map.IsSuccess);
+        Assert.Equal(
+            "Error while building map: Duplicate key key (attempted merging values first and second)",
+            map.ErrorMessage);
+    }
+
+    [Fact]
     public void DynamicOps_stream_helpers_forward_stream_error_lifecycle_and_lazy_message()
     {
         Lifecycle deprecated = Lifecycle.Deprecated(6);

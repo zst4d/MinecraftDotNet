@@ -80,7 +80,32 @@ public abstract class DynamicOps<T>
 
     public virtual DataResult<MapLike<T>> GetMap(T input) =>
         GetMapValues(input).FlatMap(entries =>
-            DataResult<MapLike<T>>.Success(MapLike<T>.ForMap(entries, this)));
+        {
+            List<Pair<T, T>> list = entries.ToList();
+            var seen = new HashSet<T>();
+            foreach (Pair<T, T> entry in list)
+            {
+                if (seen.Add(entry.First))
+                {
+                    continue;
+                }
+
+                T? previous = default;
+                foreach (Pair<T, T> earlier in list)
+                {
+                    if (EqualityComparer<T>.Default.Equals(earlier.First, entry.First))
+                    {
+                        previous = earlier.Second;
+                        break;
+                    }
+                }
+
+                return DataResult<MapLike<T>>.Error(() =>
+                    $"Error while building map: Duplicate key {entry.First} (attempted merging values {previous} and {entry.Second})");
+            }
+
+            return DataResult<MapLike<T>>.Success(MapLike<T>.ForMap(list, this));
+        });
 
     public virtual DataResult<Action<Action<T, T>>> GetMapEntries(T input) =>
         GetMapValues(input).Map(entries => (Action<Action<T, T>>)(consumer =>
