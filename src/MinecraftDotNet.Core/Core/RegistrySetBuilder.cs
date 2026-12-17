@@ -208,15 +208,18 @@ public class RegistrySetBuilder
             var bootstrappedRegistries = new Dictionary<Identifier, IBootstrappedRegistryState>();
             foreach (HolderLookup.IRegistryLookup contextRegistry in context.ListRegistries())
             {
-                allRegistries[contextRegistry.RegistryKey.Identifier] =
-                    EmptyTagLookupWrapper.Wrap(contextRegistry);
+                AddUniqueRegistry(
+                    allRegistries,
+                    contextRegistry.RegistryKey,
+                    EmptyTagLookupWrapper.Wrap(contextRegistry));
             }
 
             foreach (RegistryDeclaration declaration in NewRegistryDeclarations(entries))
             {
                 IBootstrappedRegistryState newRegistryEntry = declaration.CreateState();
-                bootstrappedRegistries[declaration.Key.Identifier] = newRegistryEntry;
-                allRegistries[declaration.Key.Identifier] = newRegistryEntry.RegistryLookup;
+                HolderLookup.IRegistryLookup newRegistry = newRegistryEntry.RegistryLookup;
+                AddUniqueRegistry(bootstrappedRegistries, newRegistry.RegistryKey, newRegistryEntry);
+                AddUniqueRegistry(allRegistries, newRegistry.RegistryKey, newRegistry);
             }
 
             return new BuildState(
@@ -224,6 +227,19 @@ public class RegistrySetBuilder
                 HolderLookup.CreateProvider(allRegistries.Values),
                 bootstrappedRegistries,
                 errors);
+        }
+
+        private static void AddUniqueRegistry<TValue>(
+            Dictionary<Identifier, TValue> registries,
+            IResourceKey key,
+            TValue value)
+        {
+            if (!registries.TryAdd(key.Identifier, value))
+            {
+                throw new ArgumentException(
+                    "Multiple entries with same key: " + key + "=" + value + " and " +
+                    key + "=" + registries[key.Identifier]);
+            }
         }
 
         private static IEnumerable<RegistryDeclaration> NewRegistryDeclarations(List<IRegistryStub> entries)

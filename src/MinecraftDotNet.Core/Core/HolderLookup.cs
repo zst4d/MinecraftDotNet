@@ -1,3 +1,4 @@
+using MinecraftDotNet.Core.Registries;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Tags;
@@ -43,6 +44,9 @@ public static class HolderLookup
         RegistryLookup<U>? IRegistryLookup.Typed<U>() =>
             this is RegistryLookup<U> typed ? typed : null;
 
+        IRegistryLookup IRegistryLookup.WrapWithEmptyTags() =>
+            EmptyTagLookupWrapper.Wrap<T>(this);
+
         RegistryLookup<T> FilterElements(Func<T, bool> filter) =>
             HolderLookup.CreateFilteredLookup(this, filter);
     }
@@ -85,6 +89,8 @@ public static class HolderLookup
 
         HolderLookup.RegistryLookup<T>? Typed<T>()
             where T : class;
+
+        IRegistryLookup WrapWithEmptyTags();
     }
 
     /// <summary>
@@ -170,7 +176,7 @@ public static class HolderLookup
             {
                 throw new InvalidOperationException(
                     "Duplicate key " + key + " (attempted merging values " +
-                    map[key.Identifier].RegistryKey + " and " + key + ")");
+                    map[key.Identifier] + " and " + lookup + ")");
             }
         }
 

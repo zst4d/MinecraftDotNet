@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
@@ -51,41 +50,6 @@ public sealed class EmptyTagLookupWrapper<T> : HolderLookup.RegistryLookupDelega
     public override string ToString() => "EmptyTagLookupWrapper[parent=" + _parent + "]";
 }
 
-/// <summary>
-/// Untyped wrapper used when a lookup is wrapped through a provider listing.
-/// It creates the typed wrapper on demand.
-/// </summary>
-internal sealed class UntypedEmptyTagLookupWrapper : IEmptyTagLookupWrapper
-{
-    private readonly HolderLookup.IRegistryLookup _parent;
-    private readonly ConcurrentDictionary<Type, HolderLookup.IRegistryLookup> _typed = new();
-
-    internal UntypedEmptyTagLookupWrapper(HolderLookup.IRegistryLookup parent)
-    {
-        ArgumentNullException.ThrowIfNull(parent);
-        _parent = parent;
-    }
-
-    public IResourceKey RegistryKey => _parent.RegistryKey;
-
-    public Lifecycle RegistryLifecycle() => _parent.RegistryLifecycle();
-
-    public HolderLookup.RegistryLookup<T>? Typed<T>()
-        where T : class
-    {
-        if (_parent.Typed<T>() is not { } typed)
-        {
-            return null;
-        }
-
-        return (HolderLookup.RegistryLookup<T>)_typed.GetOrAdd(
-            typeof(T),
-            _ => new EmptyTagLookupWrapper<T>(typed));
-    }
-
-    public override string ToString() => "EmptyTagLookupWrapper[parent=" + _parent + "]";
-}
-
 /// <summary>Marker for wrapped registry lookups.</summary>
 public interface IEmptyTagLookupWrapper : HolderLookup.IRegistryLookup
 {
@@ -108,9 +72,7 @@ public static class EmptyTagLookupWrapper
     public static HolderLookup.IRegistryLookup Wrap(HolderLookup.IRegistryLookup registryLookup)
     {
         ArgumentNullException.ThrowIfNull(registryLookup);
-        return registryLookup is IEmptyTagLookupWrapper
-            ? registryLookup
-            : new UntypedEmptyTagLookupWrapper(registryLookup);
+        return registryLookup.WrapWithEmptyTags();
     }
 
     /// <summary>Java <c>EmptyTagLookupWrapper.wrap(Provider)</c>.</summary>

@@ -100,6 +100,49 @@ public class RegistrySetBuilderTests
     }
 
     [Fact]
+    public void Build_merges_entries_for_the_same_registry_key()
+    {
+        ResourceKey<Registry<TestValue>> registryKey = RegistryKey("builder_merged");
+        ResourceKey<TestValue> alphaKey = Key(registryKey, "alpha");
+        ResourceKey<TestValue> betaKey = Key(registryKey, "beta");
+        var alpha = new TestValue("alpha");
+        var beta = new TestValue("beta");
+        var builder = new RegistrySetBuilder()
+            .Add(registryKey, context => context.Register(alphaKey, alpha))
+            .Add(registryKey, context => context.Register(betaKey, beta));
+
+        HolderLookup.Provider result = builder.Build(EmptyProvider());
+        HolderLookup.RegistryLookup<TestValue> lookup = result.LookupOrThrow(registryKey);
+
+        Assert.Same(alpha, lookup.GetOrThrow(alphaKey).Value());
+        Assert.Same(beta, lookup.GetOrThrow(betaKey).Value());
+        Assert.Equal(
+            new[] { alphaKey, betaKey },
+            lookup.ListElementIds().ToArray());
+    }
+
+    [Fact]
+    public void Build_rejects_registry_key_already_present_in_context()
+    {
+        ResourceKey<Registry<TestValue>> registryKey = RegistryKey("builder_conflict");
+        ResourceKey<TestValue> alphaKey = Key(registryKey, "alpha");
+        var contextRegistry = new MappedRegistry<TestValue>(registryKey, Lifecycle.Stable);
+        contextRegistry.Register(alphaKey, new TestValue("alpha"));
+        contextRegistry.Freeze();
+        HolderLookup.Provider contextProvider =
+            HolderLookup.CreateProvider(new HolderLookup.IRegistryLookup[] { contextRegistry });
+        var builder = new RegistrySetBuilder().Add(
+            registryKey,
+            context => context.Register(alphaKey, new TestValue("replacement")));
+
+        ArgumentException error = Assert.Throws<ArgumentException>(() => builder.Build(contextProvider));
+        Assert.StartsWith("Multiple entries with same key: " + registryKey + "=", error.Message);
+        Assert.Contains(
+            " and " + registryKey + "=EmptyTagLookupWrapper[parent=" + contextRegistry + "]",
+            error.Message);
+    }
+
+    [Fact]
     public void Build_reports_duplicate_registration_errors()
     {
         ResourceKey<Registry<TestValue>> registryKey = RegistryKey("builder_duplicate");
@@ -188,6 +231,12 @@ public class RegistrySetBuilderTests
         Assert.Same(wrapped, EmptyTagLookupWrapper.Wrap<TestValue>(wrapped));
         Assert.Equal(wrapped, EmptyTagLookupWrapper.Wrap<TestValue>(registry));
         Assert.NotSame(registry, wrapped);
+        HolderLookup.IRegistryLookup untypedWrapped = EmptyTagLookupWrapper.Wrap((HolderLookup.IRegistryLookup)registry);
+        Assert.IsType<EmptyTagLookupWrapper<TestValue>>(untypedWrapped);
+        Assert.Equal(wrapped, untypedWrapped);
+        Assert.Same(untypedWrapped, EmptyTagLookupWrapper.Wrap(untypedWrapped));
+        Assert.Same(untypedWrapped, untypedWrapped.Typed<TestValue>());
+        Assert.Null(untypedWrapped.Typed<OtherValue>());
         Assert.Same(registryKey, wrapped.Key());
         Assert.Same(Lifecycle.Stable, wrapped.RegistryLifecycle());
         Assert.Same(alphaHolder, wrapped.GetOrThrow(alphaKey));
@@ -221,4 +270,6 @@ public class RegistrySetBuilderTests
     {
         public override string ToString() => Name;
     }
+
+    private sealed record OtherValue(string Name);
 }

@@ -173,7 +173,10 @@ public class BootstrapRegistryTests
         var duplicate = new BootstrapRegistry<TestValue>(stableKey, Lifecycle.Stable);
         InvalidOperationException duplicateError = Assert.Throws<InvalidOperationException>(
             () => HolderLookup.CreateProvider(new HolderLookup.IRegistryLookup[] { stable, duplicate }));
-        Assert.StartsWith("Duplicate key " + stableKey + " ", duplicateError.Message);
+        Assert.StartsWith(
+            "Duplicate key " + stableKey + " (attempted merging values " + stable +
+            " and " + duplicate + ")",
+            duplicateError.Message);
         Assert.Throws<ArgumentNullException>(
             () => HolderLookup.CreateProvider(new HolderLookup.IRegistryLookup[] { null! }));
         Assert.Throws<ArgumentNullException>(() => HolderLookup.CreateProvider(null!));
