@@ -104,10 +104,6 @@ public interface Holder<T>
 
         public bool CanSerializeIn(HolderOwner<T> registry) => true;
 
-        public string? GetRegisteredNameIfPresent() => null;
-
-        public string GetRegisteredName() => "[unregistered]";
-
         public bool Equals(Direct? other) =>
             other is not null && EqualityComparer<T>.Default.Equals(_value, other._value);
 
@@ -211,10 +207,6 @@ public interface Holder<T>
 
         public IEnumerable<TagKey<T>> Tags() => BoundTags();
 
-        public string? GetRegisteredNameIfPresent() => UnwrapKey()?.Identifier.ToString();
-
-        public string GetRegisteredName() => GetRegisteredNameIfPresent() ?? "[unregistered]";
-
         public override string ToString() =>
             "Reference{" + _key + "=" + (_value?.ToString() ?? "null") + "}";
     }
@@ -269,51 +261,44 @@ public interface HolderGetter<T> : HolderOwner<T>
     }
 }
 
-/// <summary>Static nested contracts for <see cref="HolderGetter{T}"/>.</summary>
-public static class HolderGetter
+/// <summary>
+/// Adapters that make Java's <see cref="Holder{T}"/>, <see cref="HolderOwner{T}"/>
+/// and <see cref="HolderGetter{T}"/> default methods available on concrete
+/// implementers. C# default interface methods are not visible on class
+/// references.
+/// </summary>
+public static class HolderExtensions
 {
-    /// <summary>Java <c>HolderGetter.Provider</c>.</summary>
-    public interface Provider
-    {
-        HolderGetter<T>? Lookup<T>(ResourceKey<Registry<T>> key)
-            where T : class;
+    public static string? GetRegisteredNameIfPresent<T>(this Holder<T> holder)
+        where T : class =>
+        ((Holder<T>)holder).GetRegisteredNameIfPresent();
 
-        HolderGetter<T> LookupOrThrow<T>(ResourceKey<Registry<T>> key)
-            where T : class
-        {
-            ArgumentNullException.ThrowIfNull(key);
-            return Lookup(key)
-                ?? throw new InvalidOperationException("Registry " + key.Identifier + " not found");
-        }
+    public static string GetRegisteredName<T>(this Holder<T> holder)
+        where T : class =>
+        ((Holder<T>)holder).GetRegisteredName();
+}
 
-        Holder<T>.Reference? Get<T>(ResourceKey<T> id)
-            where T : class
-        {
-            ArgumentNullException.ThrowIfNull(id);
-            return Lookup(id.RegistryKey())?.Get(id);
-        }
+public static class HolderOwnerExtensions
+{
+    public static bool CanSerialize<T>(this HolderOwner<T> owner, HolderOwner<T> target)
+        where T : class =>
+        ((HolderOwner<T>)owner).CanSerialize(target);
+}
 
-        Holder<T>.Reference GetOrThrow<T>(ResourceKey<T> id)
-            where T : class
-        {
-            ArgumentNullException.ThrowIfNull(id);
-            return Lookup(id.RegistryKey())?.Get(id)
-                ?? throw new InvalidOperationException("Missing element " + id);
-        }
+public static class HolderGetterExtensions
+{
+    public static Holder<T>.Reference GetOrThrow<T>(this HolderGetter<T> getter, ResourceKey<T> id)
+        where T : class =>
+        ((HolderGetter<T>)getter).GetOrThrow(id);
 
-        HolderSet<T>.Named? Get<T>(TagKey<T> id)
-            where T : class
-        {
-            ArgumentNullException.ThrowIfNull(id);
-            return Lookup(id.Registry)?.Get(id);
-        }
+    public static HolderSet<T>.Named GetOrThrow<T>(this HolderGetter<T> getter, TagKey<T> id)
+        where T : class =>
+        ((HolderGetter<T>)getter).GetOrThrow(id);
 
-        HolderSet<T>.Named GetOrThrow<T>(TagKey<T> id)
-            where T : class
-        {
-            ArgumentNullException.ThrowIfNull(id);
-            return Lookup(id.Registry)?.Get(id)
-                ?? throw new InvalidOperationException("Missing tag " + id);
-        }
-    }
+    public static Holder<T>? GetRandomElementOf<T>(
+        this HolderGetter<T> getter,
+        TagKey<T> tag,
+        MinecraftDotNet.Util.RandomSource random)
+        where T : class =>
+        ((HolderGetter<T>)getter).GetRandomElementOf(tag, random);
 }

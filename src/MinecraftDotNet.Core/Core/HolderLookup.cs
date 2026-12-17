@@ -62,12 +62,8 @@ public static class HolderLookup
         }
 
         Holder<T>.Reference GetOrThrow<T>(ResourceKey<T> id)
-            where T : class
-        {
-            ArgumentNullException.ThrowIfNull(id);
-            return Lookup(id.RegistryKey())?.Get(id)
-                ?? throw new InvalidOperationException("Missing element " + id);
-        }
+            where T : class =>
+            Get(id) ?? throw new InvalidOperationException("Missing element " + id);
 
         HolderSet<T>.Named? Get<T>(TagKey<T> id)
             where T : class
@@ -77,11 +73,41 @@ public static class HolderLookup
         }
 
         HolderSet<T>.Named GetOrThrow<T>(TagKey<T> id)
-            where T : class
-        {
-            ArgumentNullException.ThrowIfNull(id);
-            return Lookup(id.Registry)?.Get(id)
-                ?? throw new InvalidOperationException("Missing tag " + id);
-        }
+            where T : class =>
+            Get(id) ?? throw new InvalidOperationException("Missing tag " + id);
     }
+}
+
+/// <summary>Adapters for Java's <see cref="HolderLookup{T}"/> default methods.</summary>
+public static class HolderLookupExtensions
+{
+    public static IEnumerable<ResourceKey<T>> ListElementIds<T>(this HolderLookup<T> lookup)
+        where T : class =>
+        ((HolderLookup<T>)lookup).ListElementIds();
+
+    public static IEnumerable<TagKey<T>> ListTagIds<T>(this HolderLookup<T> lookup)
+        where T : class =>
+        ((HolderLookup<T>)lookup).ListTagIds();
+
+    public static HolderLookup.RegistryLookup<T> LookupOrThrow<T>(
+        this HolderLookup.Provider provider,
+        ResourceKey<Registry<T>> key)
+        where T : class =>
+        ((HolderLookup.Provider)provider).LookupOrThrow(key);
+
+    public static Holder<T>.Reference? Get<T>(this HolderLookup.Provider provider, ResourceKey<T> id)
+        where T : class =>
+        ((HolderLookup.Provider)provider).Get(id);
+
+    public static Holder<T>.Reference GetOrThrow<T>(this HolderLookup.Provider provider, ResourceKey<T> id)
+        where T : class =>
+        ((HolderLookup.Provider)provider).GetOrThrow(id);
+
+    public static HolderSet<T>.Named? Get<T>(this HolderLookup.Provider provider, TagKey<T> id)
+        where T : class =>
+        ((HolderLookup.Provider)provider).Get(id);
+
+    public static HolderSet<T>.Named GetOrThrow<T>(this HolderLookup.Provider provider, TagKey<T> id)
+        where T : class =>
+        ((HolderLookup.Provider)provider).GetOrThrow(id);
 }

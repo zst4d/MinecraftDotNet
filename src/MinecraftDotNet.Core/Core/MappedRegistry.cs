@@ -86,8 +86,10 @@ public class MappedRegistry<T> : WritableRegistry<T>
             throw new InvalidOperationException("Adding duplicate value '" + value + "' to registry");
         }
 
-        var holder = Holder<T>.Reference.CreateStandAlone(this, key);
-        _byKey.Add(key, holder);
+        Holder<T>.Reference holder = _byKey.TryGetValue(key, out Holder<T>.Reference? existing)
+            ? existing
+            : Holder<T>.Reference.CreateStandAlone(this, key);
+        _byKey[key] = holder;
         _byLocation.Add(key.Identifier, holder);
         _byValue.Add(value, holder);
         int newId = _byId.Count;
@@ -163,10 +165,6 @@ public class MappedRegistry<T> : WritableRegistry<T>
         return _byLocation.TryGetValue(key, out Holder<T>.Reference? holder) ? holder.Value() : null;
     }
 
-    public virtual T? GetOptional(Identifier? key) => GetValue(key);
-
-    public virtual T? GetOptional(ResourceKey<T>? key) => GetValue(key);
-
     public T GetValueOrThrow(ResourceKey<T> key)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -177,20 +175,6 @@ public class MappedRegistry<T> : WritableRegistry<T>
         }
 
         return value;
-    }
-
-    public T ByIdOrThrow(int id) =>
-        ById(id) ?? throw new ArgumentException("No value with id " + id);
-
-    public int GetIdOrThrow(T value)
-    {
-        int id = GetId(value);
-        if (id == -1)
-        {
-            throw new ArgumentException("Can't find id for '" + value + "' in map " + this);
-        }
-
-        return id;
     }
 
     public virtual T? ById(int id) =>
@@ -239,8 +223,6 @@ public class MappedRegistry<T> : WritableRegistry<T>
         ArgumentNullException.ThrowIfNull(random);
         return MinecraftDotNet.Util.Util.GetRandomSafe(_byId, random);
     }
-
-    public bool CanSerialize(HolderOwner<T> owner) => ReferenceEquals(owner, this);
 
     public bool ContainsKey(Identifier key)
     {
@@ -294,49 +276,6 @@ public class MappedRegistry<T> : WritableRegistry<T>
     {
         ValidateWrite();
         return new RegistrationLookup(this);
-    }
-
-    public Codec<T> ByNameCodec()
-    {
-        Codec<Holder<T>.Reference> referenceCodec = ReferenceHolderWithLifecycle();
-        return referenceCodec.FlatComapMap(
-            static holder => holder.Value(),
-            value => SafeCastToReference(WrapAsHolder(value)));
-    }
-
-    public Codec<Holder<T>> HolderByNameCodec() =>
-        ReferenceHolderWithLifecycle().FlatComapMap(
-            static holder => (Holder<T>)holder,
-            holder => SafeCastToReference(holder));
-
-    private Codec<Holder<T>.Reference> ReferenceHolderWithLifecycle()
-    {
-        Codec<Holder<T>.Reference> referenceCodec = Identifier.Codec.ComapFlatMap(
-            name => Get(name) is { } holder
-                ? DataResult<Holder<T>.Reference>.Success(holder)
-                : DataResult<Holder<T>.Reference>.Error(() => "Unknown registry key in " + Key() + ": " + name),
-            holder => holder.Key().Identifier);
-        return ExtraCodecs.OverrideLifecycle(
-            referenceCodec,
-            holder => GetRegistrationInfo(holder.Key())?.Lifecycle ?? Lifecycle.Experimental);
-    }
-
-    private DataResult<Holder<T>.Reference> SafeCastToReference(Holder<T> holder) =>
-        holder is Holder<T>.Reference reference
-            ? DataResult<Holder<T>.Reference>.Success(reference)
-            : DataResult<Holder<T>.Reference>.Error(() => "Unregistered holder in " + Key() + ": " + holder);
-
-    public HolderSet<T>.Named GetOrThrow(TagKey<T> id)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-        return Get(id) ?? throw new InvalidOperationException("Missing tag " + id);
-    }
-
-    public Holder<T>? GetRandomElementOf(TagKey<T> tag, RandomSource random)
-    {
-        ArgumentNullException.ThrowIfNull(tag);
-        ArgumentNullException.ThrowIfNull(random);
-        return Get(tag)?.GetRandomElement(random);
     }
 
     private Holder<T>.Reference GetOrCreateHolderOrThrow(ResourceKey<T> key)
@@ -466,15 +405,7 @@ public class MappedRegistry<T> : WritableRegistry<T>
     {
         public Holder<T>.Reference? Get(ResourceKey<T> id) => registry.GetOrCreateHolderOrThrow(id);
 
-        Holder<T>.Reference HolderGetter<T>.GetOrThrow(ResourceKey<T> id) =>
-            registry.GetOrCreateHolderOrThrow(id);
-
         public HolderSet<T>.Named? Get(TagKey<T> id) => registry.GetOrCreateTagForRegistration(id);
-
-        HolderSet<T>.Named HolderGetter<T>.GetOrThrow(TagKey<T> id) =>
-            registry.GetOrCreateTagForRegistration(id);
-
-        public bool CanSerialize(HolderOwner<T> owner) => registry.CanSerialize(owner);
     }
 }
 

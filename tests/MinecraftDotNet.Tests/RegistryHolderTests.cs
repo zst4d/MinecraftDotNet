@@ -194,6 +194,30 @@ public class RegistryHolderTests
     }
 
     [Fact]
+    public void Registration_lookup_holder_is_reused_by_register_and_tags()
+    {
+        var registry = NewRegistry();
+        HolderGetter<TestValue> lookup = registry.CreateRegistrationLookup();
+        ResourceKey<TestValue> alphaKey = Key("alpha");
+        Holder<TestValue>.Reference placeholder = lookup.GetOrThrow(alphaKey);
+        TagKey<TestValue> tag = Tag(TestRegistryKey, "my_tag");
+        HolderSet<TestValue>.Named named = lookup.GetOrThrow(tag);
+        registry.BindTags(new Dictionary<TagKey<TestValue>, List<Holder<TestValue>>>
+        {
+            [tag] = [placeholder],
+        });
+
+        var alpha = new TestValue("alpha");
+        Holder<TestValue>.Reference registered = registry.Register(alphaKey, alpha);
+
+        Assert.Same(placeholder, registered);
+        registry.Freeze();
+        Assert.Same(alpha, placeholder.Value());
+        Assert.True(placeholder.Is(tag));
+        Assert.Same(named, registry.Get(tag));
+    }
+
+    [Fact]
     public void Freeze_rejects_unbound_tags()
     {
         var registry = NewRegistry();
@@ -388,6 +412,68 @@ public class RegistryHolderTests
         Assert.Equal("NamedSet(TagKey[minecraft:test / minecraft:my_tag])[[]]", named.ToString());
     }
 
+    [Fact]
+    public void Concrete_adapters_expose_interface_defaults()
+    {
+        var registry = NewRegistry();
+        var alpha = new TestValue("alpha");
+        ResourceKey<TestValue> alphaKey = Key("alpha");
+        Holder<TestValue>.Reference alphaHolder = registry.Register(alphaKey, alpha);
+        TagKey<TestValue> tag = Tag(TestRegistryKey, "my_tag");
+        registry.BindTags(new Dictionary<TagKey<TestValue>, List<Holder<TestValue>>>
+        {
+            [tag] = [alphaHolder],
+        });
+        registry.Freeze();
+
+        Assert.Same(alphaHolder, registry.GetOrThrow(alphaKey));
+        Assert.Equal(
+            "Missing element " + Key("missing"),
+            Assert.Throws<InvalidOperationException>(() => registry.GetOrThrow(Key("missing"))).Message);
+        Assert.Equal(new[] { alpha }, registry.Stream().ToArray());
+        Assert.Equal(new[] { alphaKey }, registry.ListElementIds().ToArray());
+        Assert.Equal(new[] { tag }, registry.ListTagIds().ToArray());
+        Assert.Same(alphaHolder, registry.GetRandomElementOf(tag, RandomSource.Create(1L)));
+    }
+
+    [Fact]
+    public void HolderLookup_provider_adapters_delegate_to_lookup()
+    {
+        var registry = NewRegistry();
+        var alpha = new TestValue("alpha");
+        ResourceKey<TestValue> alphaKey = Key("alpha");
+        Holder<TestValue>.Reference alphaHolder = registry.Register(alphaKey, alpha);
+        TagKey<TestValue> tag = Tag(TestRegistryKey, "my_tag");
+        registry.BindTags(new Dictionary<TagKey<TestValue>, List<Holder<TestValue>>>
+        {
+            [tag] = [alphaHolder],
+        });
+        registry.Freeze();
+        var provider = new TestProvider(registry);
+
+        Assert.Same(registry, provider.LookupOrThrow(TestRegistryKey));
+        Assert.Same(registry, provider.Lookup(TestRegistryKey));
+        Assert.Same(alphaHolder, provider.Get(alphaKey));
+        Assert.Same(alphaHolder, provider.GetOrThrow(alphaKey));
+        Assert.Same(registry.Get(tag), provider.Get(tag));
+        Assert.Same(registry.Get(tag), provider.GetOrThrow(tag));
+        Assert.Null(provider.Get(Tag(TestRegistryKey, "missing")));
+        Assert.Equal(
+            "Missing element " + Key("missing"),
+            Assert.Throws<InvalidOperationException>(() => provider.GetOrThrow(Key("missing"))).Message);
+        Assert.Equal(
+            "Missing tag " + Tag(TestRegistryKey, "missing"),
+            Assert.Throws<InvalidOperationException>(
+                () => provider.GetOrThrow(Tag(TestRegistryKey, "missing"))).Message);
+
+        ResourceKey<Registry<TestValue>> otherRegistry =
+            ResourceKey.CreateRegistryKey<TestValue>(Identifier.Parse("other"));
+        Assert.Null(provider.Lookup(otherRegistry));
+        Assert.Equal(
+            "Registry minecraft:other not found",
+            Assert.Throws<InvalidOperationException>(() => provider.LookupOrThrow(otherRegistry)).Message);
+    }
+
     // ---- IdMap / IdMapper ----
 
     [Fact]
@@ -472,6 +558,12 @@ public class RegistryHolderTests
         Assert.Same(defaulted, registry.GetValue((Identifier?)null));
         Assert.Null(registry.GetOptional(Identifier.Parse("missing")));
         Assert.Same(other, registry.GetOptional(Identifier.Parse("other")));
+        Registry<TestValue> asRegistry = registry;
+        MappedRegistry<TestValue> asMapped = registry;
+        Assert.Null(asRegistry.GetOptional(Identifier.Parse("missing")));
+        Assert.Same(other, asRegistry.GetOptional(Identifier.Parse("other")));
+        Assert.Null(asMapped.GetOptional(Identifier.Parse("missing")));
+        Assert.Same(other, asMapped.GetOptional(Identifier.Parse("other")));
         Assert.Null(registry.GetValue(Key("missing")));
         Assert.Null(registry.Get(Key("missing")));
         Assert.Same(defaultHolder, registry.GetAny());
@@ -607,4 +699,23 @@ public class RegistryHolderTests
     }
 
     private sealed record E(string Name);
+
+    private sealed class TestProvider(params object[] registries) : HolderLookup.Provider
+    {
+        public HolderLookup.RegistryLookup<T>? Lookup<T>(ResourceKey<Registry<T>> key)
+            where T : class
+        {
+            ArgumentNullException.ThrowIfNull(key);
+            foreach (object registry in registries)
+            {
+                if (registry is HolderLookup.RegistryLookup<T> typed &&
+                    typed.Key().Identifier.Equals(key.Identifier))
+                {
+                    return typed;
+                }
+            }
+
+            return null;
+        }
+    }
 }

@@ -76,20 +76,6 @@ public class IdMapper<T> : IdMap<T>
     public int GetId(T? thing) =>
         thing is not null && _toId.TryGetValue(thing, out int id) ? id : -1;
 
-    public T ByIdOrThrow(int id) =>
-        ById(id) ?? throw new ArgumentException("No value with id " + id);
-
-    public int GetIdOrThrow(T value)
-    {
-        int id = GetId(value);
-        if (id == -1)
-        {
-            throw new ArgumentException("Can't find id for '" + value + "' in map " + this);
-        }
-
-        return id;
-    }
-
     public T? ById(int id) =>
         id >= 0 && id < _idToValue.Count ? _idToValue[id] : null;
 
@@ -109,4 +95,20 @@ public class IdMapper<T> : IdMap<T>
     public bool Contains(int id) => ById(id) is not null;
 
     public int Size() => _toId.Count;
+}
+
+/// <summary>
+/// Adapters that make Java's <see cref="IdMap{T}"/> default methods available
+/// on concrete implementers. C# default interface methods are not visible on
+/// class references.
+/// </summary>
+public static class IdMapExtensions
+{
+    public static T ByIdOrThrow<T>(this IdMap<T> map, int id)
+        where T : class =>
+        ((IdMap<T>)map).ByIdOrThrow(id);
+
+    public static int GetIdOrThrow<T>(this IdMap<T> map, T value)
+        where T : class =>
+        ((IdMap<T>)map).GetIdOrThrow(value);
 }

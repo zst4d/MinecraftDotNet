@@ -55,7 +55,7 @@ public class DefaultedMappedRegistry<T> : MappedRegistry<T>, DefaultedRegistry<T
         return value ?? DefaultHolderOrThrow().Value();
     }
 
-    public override T? GetOptional(Identifier? key) => base.GetValue(key);
+    public T? GetOptional(Identifier? key) => base.GetValue(key);
 
     public override Holder<T>.Reference? GetAny() => _defaultValue;
 

@@ -99,12 +99,33 @@ public interface Registry<T> : IdMap<T>, Keyable, HolderLookup.RegistryLookup<T>
             : DataResult<Holder<T>.Reference>.Error(() => "Unregistered holder in " + Key() + ": " + holder);
 
     /// <summary>Java <c>keys(DynamicOps)</c> and <c>Keyable.keys</c>.</summary>
-    new IEnumerable<TOps> Keys<TOps>(DynamicOps<TOps> ops)
-    {
-        ArgumentNullException.ThrowIfNull(ops);
-        foreach (Identifier key in KeySet())
-        {
-            yield return ops.CreateString(key.ToString());
-        }
-    }
+    new IEnumerable<TOps> Keys<TOps>(DynamicOps<TOps> ops);
+}
+
+/// <summary>
+/// Adapters that make Java's <see cref="Registry{T}"/> default methods
+/// available on concrete implementers. C# default interface methods are not
+/// visible on class references.
+/// </summary>
+public static class RegistryExtensions
+{
+    public static T? GetOptional<T>(this Registry<T> registry, Identifier? key)
+        where T : class =>
+        ((Registry<T>)registry).GetOptional(key);
+
+    public static T? GetOptional<T>(this Registry<T> registry, ResourceKey<T>? key)
+        where T : class =>
+        ((Registry<T>)registry).GetOptional(key);
+
+    public static Codec<T> ByNameCodec<T>(this Registry<T> registry)
+        where T : class =>
+        ((Registry<T>)registry).ByNameCodec();
+
+    public static Codec<Holder<T>> HolderByNameCodec<T>(this Registry<T> registry)
+        where T : class =>
+        ((Registry<T>)registry).HolderByNameCodec();
+
+    public static IEnumerable<T> Stream<T>(this Registry<T> registry)
+        where T : class =>
+        ((Registry<T>)registry).Stream();
 }
