@@ -119,7 +119,7 @@ public class RegistrySetBuilderTests
         Holder<TestValue>.Reference? alphaPreview = null;
         Holder<TestValue>.Reference? alphaRegistered = null;
         var bootstrap = new TestMultiRegistryBootstrap(
-            new RegistryKeySet().Add(firstKey).Add(secondKey),
+            new RegistrySetBuilder.RegistryKeySet().Add(firstKey).Add(secondKey),
             registries =>
             {
                 BootstrapContext<TestValue> first = registries.Get(firstKey);
@@ -156,7 +156,7 @@ public class RegistrySetBuilderTests
         var beta = new TestValue("beta");
         var gamma = new OtherValue("gamma");
         var bootstrap = new TestMultiRegistryBootstrap(
-            new RegistryKeySet().Add(sharedKey).Add(otherKey),
+            new RegistrySetBuilder.RegistryKeySet().Add(sharedKey).Add(otherKey),
             registries =>
             {
                 registries.Get(sharedKey).Register(betaKey, beta);
@@ -180,7 +180,7 @@ public class RegistrySetBuilderTests
         ResourceKey<Registry<TestValue>> requestedKey = RegistryKey("multi_requested");
         ResourceKey<Registry<OtherValue>> missingKey = RegistryKey<OtherValue>("multi_missing");
         var bootstrap = new TestMultiRegistryBootstrap(
-            new RegistryKeySet().Add(requestedKey),
+            new RegistrySetBuilder.RegistryKeySet().Add(requestedKey),
             registries => registries.Get(missingKey));
         var builder = new RegistrySetBuilder().Add(bootstrap);
 
@@ -364,10 +364,10 @@ public class RegistrySetBuilderTests
     private sealed record OtherValue(string Name);
 
     private sealed class TestMultiRegistryBootstrap(
-        RegistryKeySet requestedRegistries,
+        RegistrySetBuilder.RegistryKeySet requestedRegistries,
         Action<MultiRegistryBootstrap.BootstrapGetter> run) : MultiRegistryBootstrap
     {
-        public RegistryKeySet RequestedRegistries() => requestedRegistries;
+        public RegistrySetBuilder.RegistryKeySet RequestedRegistries() => requestedRegistries;
 
         public void Run(MultiRegistryBootstrap.BootstrapGetter registries) => run(registries);
     }

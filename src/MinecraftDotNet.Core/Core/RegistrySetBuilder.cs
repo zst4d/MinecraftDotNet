@@ -67,6 +67,25 @@ public class RegistrySetBuilder
         return HolderLookup.CreateProvider(lookups.Values);
     }
 
+    /// <summary>
+    /// Ordered set of requested registry keys. C# adapter for Java's wildcard
+    /// <c>Set&lt;ResourceKey&lt;? extends Registry&lt;?&gt;&gt;&gt;</c>.
+    /// </summary>
+    public sealed class RegistryKeySet
+    {
+        private readonly Dictionary<Identifier, RegistryDeclaration> _entries = new();
+
+        public RegistryKeySet Add<T>(ResourceKey<Registry<T>> key)
+            where T : class
+        {
+            ArgumentNullException.ThrowIfNull(key);
+            _entries.TryAdd(key.Identifier, CreateDeclaration(key));
+            return this;
+        }
+
+        internal IEnumerable<RegistryDeclaration> Declarations => _entries.Values;
+    }
+
     private interface IRegistryStub
     {
         IEnumerable<RegistryDeclaration> RequiredRegistries();
@@ -74,9 +93,13 @@ public class RegistrySetBuilder
         void Apply(BuildState state);
     }
 
-    private sealed record RegistryDeclaration(
+    internal sealed record RegistryDeclaration(
         IResourceKey Key,
         Func<IBootstrappedRegistryState> CreateState);
+
+    private static RegistryDeclaration CreateDeclaration<T>(ResourceKey<Registry<T>> key)
+        where T : class =>
+        new(key, () => BootstrappedRegistryState<T>.Create(key, Lifecycle.Stable));
 
     private sealed class SingleRegistryStub<T>(
         ResourceKey<Registry<T>> key,
@@ -85,9 +108,7 @@ public class RegistrySetBuilder
     {
         public IEnumerable<RegistryDeclaration> RequiredRegistries()
         {
-            yield return new RegistryDeclaration(
-                key,
-                () => BootstrappedRegistryState<T>.Create(key, Lifecycle.Stable));
+            yield return CreateDeclaration(key);
         }
 
         public void Apply(BuildState state)
@@ -99,16 +120,10 @@ public class RegistrySetBuilder
     private sealed class MultiRegistryStub(MultiRegistryBootstrap bootstrap) : IRegistryStub
     {
         public IEnumerable<RegistryDeclaration> RequiredRegistries() =>
-            bootstrap.RequestedRegistries().Entries.Select(static entry =>
-                new RegistryDeclaration(entry.Key, entry.CreateState));
+            bootstrap.RequestedRegistries().Declarations;
 
         public void Apply(BuildState state) => bootstrap.Run(state);
     }
-
-    internal static IBootstrappedRegistryState CreateBootstrappedRegistryState<T>(
-        ResourceKey<Registry<T>> key)
-        where T : class =>
-        BootstrappedRegistryState<T>.Create(key, Lifecycle.Stable);
 
     internal interface IBootstrappedRegistryState
     {
@@ -239,7 +254,7 @@ public class RegistrySetBuilder
             {
                 IBootstrappedRegistryState newRegistryEntry = declaration.CreateState();
                 HolderLookup.IRegistryLookup newRegistry = newRegistryEntry.RegistryLookup;
-                AddUniqueRegistry(bootstrappedRegistries, newRegistry.RegistryKey, newRegistryEntry);
+                bootstrappedRegistries.Add(newRegistry.RegistryKey.Identifier, newRegistryEntry);
                 AddUniqueRegistry(allRegistries, newRegistry.RegistryKey, newRegistry);
             }
 
@@ -303,8 +318,7 @@ public class RegistrySetBuilder
             return targetRegistry.CreateBootstrapContext(this);
         }
 
-        public BootstrapContext<T> Get<T>(ResourceKey<Registry<T>> key)
-            where T : class =>
+        BootstrapContext<T> MultiRegistryBootstrap.BootstrapGetter.Get<T>(ResourceKey<Registry<T>> key) =>
             CreateBootstrap(key);
     }
 }
