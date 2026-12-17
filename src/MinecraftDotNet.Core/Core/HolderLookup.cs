@@ -9,8 +9,8 @@ namespace MinecraftDotNet.Core;
 /// A holder lookup that can list elements and tags.
 /// Partial port of the Java 26.3 <c>net.minecraft.core.HolderLookup</c>.
 /// Ported: element/tag listing, registry lookup contract and registry provider
-/// lookup with registry listings, creation and lifecycle folding. Not ported:
-/// feature filtering and <c>RegistryOps</c> creation.
+/// lookup with registry listings, creation, lifecycle folding and
+/// <see cref="RegistryOps{T}"/> creation. Not ported: feature filtering.
 /// </summary>
 public interface HolderLookup<T> : HolderGetter<T>
     where T : class
@@ -95,9 +95,8 @@ public static class HolderLookup
 
     /// <summary>
     /// Java <c>HolderLookup.Provider</c>. Ported: registry key and lookup
-    /// listings, lookup by registry key, lifecycle folding and provider
-    /// creation. Not ported: <c>createSerializationContext</c> (needs
-    /// <c>RegistryOps</c>).
+    /// listings, lookup by registry key, lifecycle folding, provider creation
+    /// and <see cref="CreateSerializationContext{TOps}"/>.
     /// </summary>
     public interface Provider
     {
@@ -157,6 +156,9 @@ public static class HolderLookup
 
             return lifecycle;
         }
+
+        RegistryOps<TOps> CreateSerializationContext<TOps>(DynamicOps<TOps> parent) =>
+            RegistryOps.Create(parent, this);
     }
 
     /// <summary>
@@ -279,4 +281,9 @@ public static class HolderLookupExtensions
 
     public static Lifecycle AllRegistriesLifecycle(this HolderLookup.Provider provider) =>
         ((HolderLookup.Provider)provider).AllRegistriesLifecycle();
+
+    public static RegistryOps<TOps> CreateSerializationContext<TOps>(
+        this HolderLookup.Provider provider,
+        DynamicOps<TOps> parent) =>
+        ((HolderLookup.Provider)provider).CreateSerializationContext(parent);
 }
