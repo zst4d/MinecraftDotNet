@@ -199,11 +199,19 @@ public class NbtCodecTests
     [Fact]
     public void DynamicOps_get_map_reports_duplicate_keys_like_java()
     {
+        // Distinct equal keys prove detection uses equality, not reference identity.
+        string firstKey = new("key".ToCharArray());
+        string secondKey = new("key".ToCharArray());
+        Assert.NotSame(firstKey, secondKey);
+        Assert.Equal(firstKey, secondKey);
+
         var ops = new ForwardingOps(
             _ => DataResult<IEnumerable<Pair<string, string>>>.Success(new[]
             {
-                Pair<string, string>.Of("key", "first"),
-                Pair<string, string>.Of("key", "second"),
+                Pair<string, string>.Of(firstKey, "first"),
+                Pair<string, string>.Of("other", "middle"),
+                Pair<string, string>.Of(secondKey, "second"),
+                Pair<string, string>.Of("other", "later"),
             }),
             _ => DataResult<IEnumerable<string>>.Success(Array.Empty<string>()));
 
@@ -213,6 +221,30 @@ public class NbtCodecTests
         Assert.Equal(
             "Error while building map: Duplicate key key (attempted merging values first and second)",
             map.ErrorMessage);
+    }
+
+    [Fact]
+    public void DynamicOps_get_map_builds_map_from_unique_keys()
+    {
+        var ops = new ForwardingOps(
+            _ => DataResult<IEnumerable<Pair<string, string>>>.Success(new[]
+            {
+                Pair<string, string>.Of("key", "first"),
+                Pair<string, string>.Of("other", "second"),
+            }),
+            _ => DataResult<IEnumerable<string>>.Success(Array.Empty<string>()));
+
+        MapLike<string> map = ops.GetMap("input").GetOrThrow();
+
+        Assert.Equal("first", map.Get("key"));
+        Assert.Equal("second", map.Get("other"));
+        Assert.Equal(
+            new[]
+            {
+                Pair<string, string>.Of("key", "first"),
+                Pair<string, string>.Of("other", "second"),
+            },
+            map.Entries());
     }
 
     [Fact]
