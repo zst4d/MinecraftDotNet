@@ -36,6 +36,49 @@ public static class ExtraCodecs
     }
 
     /// <summary>
+    /// Java <c>ExtraCodecs.overrideLifecycle(codec, lifecycleGetter)</c>: replaces
+    /// the lifecycle of successful results with the value's lifecycle.
+    /// </summary>
+    public static Codec<E> OverrideLifecycle<E>(Codec<E> codec, Func<E, Lifecycle> lifecycleGetter)
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+        ArgumentNullException.ThrowIfNull(lifecycleGetter);
+        return codec.MapResult(new OverrideLifecycleFunction<E>(lifecycleGetter));
+    }
+
+    /// <summary>
+    /// Java <c>ExtraCodecs.legacyEnum(valueOf)</c>: decodes enum constant names
+    /// and encodes with <c>Enum.toString()</c>.
+    /// </summary>
+    public static Codec<E> LegacyEnum<E>(Func<string, E> valueOf)
+        where E : class
+    {
+        ArgumentNullException.ThrowIfNull(valueOf);
+        return Codec.String.ComapFlatMap(
+            key =>
+            {
+                try
+                {
+                    return DataResult<E>.Success(valueOf(key));
+                }
+                catch (ArgumentException)
+                {
+                    return DataResult<E>.Error(() => "No value with id: " + key);
+                }
+            },
+            value => value.ToString() ?? string.Empty);
+    }
+
+    private sealed class OverrideLifecycleFunction<E>(Func<E, Lifecycle> lifecycleGetter) : IResultFunction<E>
+    {
+        public DataResult<Pair<E, TOps>> Apply<TOps>(DynamicOps<TOps> ops, TOps input, DataResult<Pair<E, TOps>> result) =>
+            result.IsSuccess ? result.SetLifecycle(lifecycleGetter(result.Result()!.First)) : result;
+
+        public DataResult<TOps> CoApply<TOps>(DynamicOps<TOps> ops, E input, DataResult<TOps> result) =>
+            result.SetLifecycle(lifecycleGetter(input));
+    }
+
+    /// <summary>
     /// Uses <paramref name="compressed"/> when the ops compress maps, and
     /// <paramref name="normal"/> otherwise.
     /// </summary>

@@ -102,14 +102,22 @@ public class RegistryCoreTests
         ResourceKey<TestValue> alphaKey = Key("alpha");
         ResourceKey<TestValue> betaKey = Key("beta");
 
-        Assert.Same(alpha, registry.Register(alphaKey, alpha));
-        Assert.Same(beta, registry.Register(betaKey, beta));
+        Holder<TestValue>.Reference alphaHolder = registry.Register(alphaKey, alpha);
+        Holder<TestValue>.Reference betaHolder = registry.Register(betaKey, beta);
+        Assert.Same(alphaKey, alphaHolder.Key());
+        Assert.Same(betaKey, betaHolder.Key());
+        Assert.False(alphaHolder.IsBound());
 
         Assert.Equal(2, registry.Size());
         Assert.False(registry.IsEmpty());
         Assert.Equal(0, registry.GetId(alpha));
         Assert.Equal(1, registry.GetId(beta));
         Assert.Equal(-1, registry.GetId(null));
+
+        // Java 26.3 binds holder values when the registry freezes.
+        registry.Freeze();
+        Assert.True(alphaHolder.IsBound());
+        Assert.Same(alpha, alphaHolder.Value());
         Assert.Same(alpha, registry.ById(0));
         Assert.Same(beta, registry.ById(1));
         Assert.Null(registry.ById(2));
@@ -171,6 +179,7 @@ public class RegistryCoreTests
             ex.Message);
         Assert.Equal(1, registry.Size());
         Assert.Equal(-1, registry.GetId(beta));
+        registry.Freeze();
         Assert.Same(alpha, registry.GetValue(Key("alpha")));
     }
 
@@ -203,6 +212,7 @@ public class RegistryCoreTests
         Assert.Equal(2, registry.Size());
         Assert.Equal(0, registry.GetId(first));
         Assert.Equal(1, registry.GetId(second));
+        registry.Freeze();
         Assert.Same(first, registry.GetValue(Key("first")));
         Assert.Same(second, registry.GetValue(Key("second")));
     }

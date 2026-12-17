@@ -15,6 +15,21 @@ public static class Util
         return array[random.NextInt(array.Length)];
     }
 
+    public static T GetRandom<T>(IReadOnlyList<T> list, RandomSource random)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(random);
+        return list[random.NextInt(list.Count)];
+    }
+
+    /// <summary>Java <c>Util.getRandomSafe</c>: returns <c>null</c> for an empty list.</summary>
+    public static T? GetRandomSafe<T>(IReadOnlyList<T> list, RandomSource random)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(random);
+        return list.Count == 0 ? default : GetRandom(list, random);
+    }
+
     public static List<T> ShuffledCopy<T>(T[] array, RandomSource random)
     {
         ArgumentNullException.ThrowIfNull(array);

@@ -17,6 +17,22 @@ public abstract class Codec<T>
 
     public virtual MapCodec<T> FieldOf(string name) => new FieldCodec<T>(name, this);
 
+    public virtual Codec<S> Xmap<S>(Func<T, S> to, Func<S, T> from)
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        ArgumentNullException.ThrowIfNull(from);
+        return FlatXmap(value => DataResult<S>.Success(to(value)), value => DataResult<T>.Success(from(value)));
+    }
+
+    public virtual Codec<T> MapResult(IResultFunction<T> function)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        return new MapResultCodec<T>(this, function);
+    }
+
+    /// <summary>Java DFU <c>Codec.stable()</c>: marks both decode and encode results stable.</summary>
+    public virtual Codec<T> Stable() => MapResult(StableResultFunction<T>.Instance);
+
     public virtual Codec<S> ComapFlatMap<S>(Func<T, DataResult<S>> to, Func<S, T> from) =>
         new ComapFlatMapCodec<T, S>(this, to, from);
 
@@ -49,6 +65,46 @@ public abstract class Codec<T>
             value => EqualityComparer<T>.Default.Equals(value, defaultValue)
                 ? Optional<T>.Empty
                 : Optional<T>.Of(value));
+}
+
+/// <summary>
+/// Transforms a codec's encode and decode results.
+/// Port of the DataFixerUpper <c>Codec.ResultFunction</c>.
+/// </summary>
+public interface IResultFunction<T>
+{
+    DataResult<Pair<T, TOps>> Apply<TOps>(DynamicOps<TOps> ops, TOps input, DataResult<Pair<T, TOps>> result);
+
+    DataResult<TOps> CoApply<TOps>(DynamicOps<TOps> ops, T input, DataResult<TOps> result);
+}
+
+internal sealed class MapResultCodec<T> : Codec<T>
+{
+    private readonly Codec<T> _inner;
+    private readonly IResultFunction<T> _function;
+
+    public MapResultCodec(Codec<T> inner, IResultFunction<T> function)
+    {
+        _inner = inner;
+        _function = function;
+    }
+
+    public override DataResult<Pair<T, TOps>> Decode<TOps>(DynamicOps<TOps> ops, TOps input) =>
+        _function.Apply(ops, input, _inner.Decode(ops, input));
+
+    public override DataResult<TOps> Encode<TOps>(T input, DynamicOps<TOps> ops, TOps prefix) =>
+        _function.CoApply(ops, input, _inner.Encode(input, ops, prefix));
+}
+
+internal sealed class StableResultFunction<T> : IResultFunction<T>
+{
+    public static readonly StableResultFunction<T> Instance = new();
+
+    public DataResult<Pair<T, TOps>> Apply<TOps>(DynamicOps<TOps> ops, TOps input, DataResult<Pair<T, TOps>> result) =>
+        result.SetLifecycle(Lifecycle.Stable);
+
+    public DataResult<TOps> CoApply<TOps>(DynamicOps<TOps> ops, T input, DataResult<TOps> result) =>
+        result.SetLifecycle(Lifecycle.Stable);
 }
 
 /// <summary>Static codec helpers and common codecs.</summary>

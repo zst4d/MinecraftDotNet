@@ -1,40 +1,44 @@
 using System.Collections;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
+using MinecraftDotNet.Tags;
+using MinecraftDotNet.Util;
 
 namespace MinecraftDotNet.Core;
 
 /// <summary>
 /// Default writable registry with ordered numeric ids.
-/// Partial port of the Java 26.3 <c>net.minecraft.core.MappedRegistry</c>.
+/// Port of the practical subset of the Java 26.3 <c>net.minecraft.core.MappedRegistry</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Ported: registration by resource key with duplicate key and duplicate value
-/// checks, registration ids in insertion order, lookup by id, identifier,
-/// resource key and value identity, value identity maps, key and entry views,
-/// per-entry registration info, registry lifecycle folding, and freeze checks.
+/// Ported: registration by key with duplicate key and duplicate value checks,
+/// <see cref="Holder{T}.Reference"/> holders, ids in insertion order, lookups by
+/// id, identifier, key and value identity, key and entry views, registration
+/// info, lifecycle folding, freeze checks, tag binding, registration lookups,
+/// random lookup and <c>wrapAsHolder</c>.
 /// </para>
 /// <para>
-/// As in Java, duplicate values are detected by reference identity, not by
-/// <c>Equals</c>. Keys and values must be non-null.
-/// Not yet ported: holders, intrusive holders, tags, component lookup, codecs,
-/// random lookup and tag reload. Java's <c>register</c> returns a holder; this
-/// partial port returns the registered value. See <c>docs/COMPATIBILITY.md</c>.
+/// As in Java 26.3, registered holders get their value when the registry is
+/// frozen. Reading a value before <see cref="Freeze"/> throws
+/// <see cref="InvalidOperationException"/>. Not ported: intrusive holders,
+/// tag reload, data components and synchronization. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
-public sealed class MappedRegistry<T> : Registry<T>
+public class MappedRegistry<T> : WritableRegistry<T>
     where T : class
 {
     private readonly ResourceKey<Registry<T>> _key;
-    private readonly List<Entry> _byId = new(256);
+    private readonly List<Holder<T>.Reference> _byId = new(256);
     private readonly Dictionary<T, int> _toId = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Identifier, Entry> _byLocation = new();
-    private readonly Dictionary<ResourceKey<T>, Entry> _byKey = new();
-    private readonly Dictionary<T, Entry> _byValue = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ResourceKey<T>, RegistrationInfo> _registrationInfos = new();
+    private readonly Dictionary<Identifier, Holder<T>.Reference> _byLocation = new();
+    private readonly Dictionary<ResourceKey<T>, Holder<T>.Reference> _byKey = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<T, Holder<T>.Reference> _byValue = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ResourceKey<T>, RegistrationInfo> _registrationInfos = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<TagKey<T>, HolderSet<T>.Named> _frozenTags = new();
     private Lifecycle _registryLifecycle;
     private bool _frozen;
+    private bool _tagsBound;
 
     public MappedRegistry(ResourceKey<Registry<T>> key, Lifecycle lifecycle)
     {
@@ -44,9 +48,17 @@ public sealed class MappedRegistry<T> : Registry<T>
         _registryLifecycle = lifecycle;
     }
 
-    public ResourceKey<Registry<T>> Key() => _key;
+    public virtual ResourceKey<Registry<T>> Key() => _key;
 
     public override string ToString() => "Registry[" + _key + " (" + _registryLifecycle + ")]";
+
+    private void ValidateWrite()
+    {
+        if (_frozen)
+        {
+            throw new InvalidOperationException("Registry is already frozen");
+        }
+    }
 
     private void ValidateWrite(ResourceKey<T>? key)
     {
@@ -57,11 +69,7 @@ public sealed class MappedRegistry<T> : Registry<T>
         }
     }
 
-    /// <summary>
-    /// Java <c>register(ResourceKey, T, RegistrationInfo)</c>. Returns the value
-    /// instead of a holder until holders are ported.
-    /// </summary>
-    public T Register(ResourceKey<T> key, T value, RegistrationInfo registrationInfo)
+    public virtual Holder<T>.Reference Register(ResourceKey<T> key, T value, RegistrationInfo registrationInfo)
     {
         ValidateWrite(key);
         ArgumentNullException.ThrowIfNull(key);
@@ -78,34 +86,54 @@ public sealed class MappedRegistry<T> : Registry<T>
             throw new InvalidOperationException("Adding duplicate value '" + value + "' to registry");
         }
 
-        var entry = new Entry(key, value);
-        _byKey.Add(key, entry);
-        _byLocation.Add(key.Identifier, entry);
-        _byValue.Add(value, entry);
+        var holder = Holder<T>.Reference.CreateStandAlone(this, key);
+        _byKey.Add(key, holder);
+        _byLocation.Add(key.Identifier, holder);
+        _byValue.Add(value, holder);
         int newId = _byId.Count;
-        _byId.Add(entry);
+        _byId.Add(holder);
         _toId.Add(value, newId);
         _registrationInfos.Add(key, registrationInfo);
         _registryLifecycle = _registryLifecycle.Add(registrationInfo.Lifecycle);
-        return value;
+        return holder;
     }
 
     /// <summary>Convenience overload using <see cref="RegistrationInfo.BuiltIn"/>.</summary>
-    public T Register(ResourceKey<T> key, T value) => Register(key, value, RegistrationInfo.BuiltIn);
+    public Holder<T>.Reference Register(ResourceKey<T> key, T value) =>
+        Register(key, value, RegistrationInfo.BuiltIn);
 
-    public Identifier? GetKey(T thing)
+    public void BindTags(IReadOnlyDictionary<TagKey<T>, List<Holder<T>>> pendingTags)
     {
-        ArgumentNullException.ThrowIfNull(thing);
-        return _byValue.TryGetValue(thing, out Entry? entry) ? entry.Key.Identifier : null;
+        ArgumentNullException.ThrowIfNull(pendingTags);
+        ValidateWrite();
+        foreach (KeyValuePair<TagKey<T>, List<Holder<T>>> pair in pendingTags)
+        {
+            GetOrCreateTagForRegistration(pair.Key).Bind(pair.Value);
+        }
     }
 
-    public ResourceKey<T>? GetResourceKey(T thing)
+    public void BindAllTagsToEmpty()
     {
-        ArgumentNullException.ThrowIfNull(thing);
-        return _byValue.TryGetValue(thing, out Entry? entry) ? entry.Key : null;
+        ValidateWrite();
+        foreach (HolderSet<T>.Named tag in _frozenTags.Values)
+        {
+            tag.Bind(Array.Empty<Holder<T>>());
+        }
     }
 
-    public int GetId(T? thing)
+    public virtual Identifier? GetKey(T thing)
+    {
+        ArgumentNullException.ThrowIfNull(thing);
+        return _byValue.TryGetValue(thing, out Holder<T>.Reference? holder) ? holder.Key().Identifier : null;
+    }
+
+    public virtual ResourceKey<T>? GetResourceKey(T thing)
+    {
+        ArgumentNullException.ThrowIfNull(thing);
+        return _byValue.TryGetValue(thing, out Holder<T>.Reference? holder) ? holder.Key() : null;
+    }
+
+    public virtual int GetId(T? thing)
     {
         if (thing is null)
         {
@@ -115,25 +143,29 @@ public sealed class MappedRegistry<T> : Registry<T>
         return _toId.TryGetValue(thing, out int id) ? id : -1;
     }
 
-    public T? GetValue(ResourceKey<T>? key)
+    public virtual T? GetValue(ResourceKey<T>? key)
     {
         if (key is null)
         {
             return null;
         }
 
-        return _byKey.TryGetValue(key, out Entry? entry) ? entry.Value : null;
+        return _byKey.TryGetValue(key, out Holder<T>.Reference? holder) ? holder.Value() : null;
     }
 
-    public T? GetValue(Identifier? key)
+    public virtual T? GetValue(Identifier? key)
     {
         if (key is null)
         {
             return null;
         }
 
-        return _byLocation.TryGetValue(key, out Entry? entry) ? entry.Value : null;
+        return _byLocation.TryGetValue(key, out Holder<T>.Reference? holder) ? holder.Value() : null;
     }
+
+    public virtual T? GetOptional(Identifier? key) => GetValue(key);
+
+    public virtual T? GetOptional(ResourceKey<T>? key) => GetValue(key);
 
     public T GetValueOrThrow(ResourceKey<T> key)
     {
@@ -147,11 +179,68 @@ public sealed class MappedRegistry<T> : Registry<T>
         return value;
     }
 
-    public T? ById(int id) => id >= 0 && id < _byId.Count ? _byId[id].Value : null;
+    public T ByIdOrThrow(int id) =>
+        ById(id) ?? throw new ArgumentException("No value with id " + id);
+
+    public int GetIdOrThrow(T value)
+    {
+        int id = GetId(value);
+        if (id == -1)
+        {
+            throw new ArgumentException("Can't find id for '" + value + "' in map " + this);
+        }
+
+        return id;
+    }
+
+    public virtual T? ById(int id) =>
+        id >= 0 && id < _byId.Count ? _byId[id].Value() : null;
+
+    public virtual Holder<T>.Reference? Get(int id) =>
+        id >= 0 && id < _byId.Count ? _byId[id] : null;
+
+    public virtual Holder<T>.Reference? Get(Identifier id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return _byLocation.TryGetValue(id, out Holder<T>.Reference? holder) ? holder : null;
+    }
+
+    public virtual Holder<T>.Reference? Get(ResourceKey<T> id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return _byKey.TryGetValue(id, out Holder<T>.Reference? holder) ? holder : null;
+    }
+
+    public virtual Holder<T>.Reference? GetAny() =>
+        _byId.Count == 0 ? null : _byId[0];
+
+    public Holder<T> WrapAsHolder(T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return _byValue.TryGetValue(value, out Holder<T>.Reference? holder)
+            ? holder
+            : Holder.Direct(value);
+    }
 
     public int Size() => _byKey.Count;
 
     public bool IsEmpty() => _byKey.Count == 0;
+
+    public virtual RegistrationInfo? GetRegistrationInfo(ResourceKey<T> element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return _registrationInfos.TryGetValue(element, out RegistrationInfo? info) ? info : null;
+    }
+
+    public Lifecycle RegistryLifecycle() => _registryLifecycle;
+
+    public virtual Holder<T>.Reference? GetRandom(RandomSource random)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        return MinecraftDotNet.Util.Util.GetRandomSafe(_byId, random);
+    }
+
+    public bool CanSerialize(HolderOwner<T> owner) => ReferenceEquals(owner, this);
 
     public bool ContainsKey(Identifier key)
     {
@@ -167,25 +256,116 @@ public sealed class MappedRegistry<T> : Registry<T>
 
     public IReadOnlySet<Identifier> KeySet() => new ReadOnlySetView<Identifier>(_byLocation.Keys);
 
-    public IReadOnlySet<ResourceKey<T>> RegistryKeySet() => new ReadOnlySetView<ResourceKey<T>>(_byKey.Keys);
+    public IReadOnlySet<ResourceKey<T>> RegistryKeySet() =>
+        new ReadOnlySetView<ResourceKey<T>>(_byKey.Keys);
 
     public IEnumerable<KeyValuePair<ResourceKey<T>, T>> EntrySet()
     {
-        foreach (KeyValuePair<ResourceKey<T>, Entry> pair in _byKey)
+        foreach (KeyValuePair<ResourceKey<T>, Holder<T>.Reference> pair in _byKey)
         {
-            yield return new KeyValuePair<ResourceKey<T>, T>(pair.Key, pair.Value.Value);
+            yield return new KeyValuePair<ResourceKey<T>, T>(pair.Key, pair.Value.Value());
         }
     }
 
-    public RegistrationInfo? GetRegistrationInfo(ResourceKey<T> element)
+    public IEnumerable<Holder<T>.Reference> ListElements() => _byId;
+
+    public HolderSet<T>.Named? Get(TagKey<T> id)
     {
-        ArgumentNullException.ThrowIfNull(element);
-        return _registrationInfos.TryGetValue(element, out RegistrationInfo? info) ? info : null;
+        ArgumentNullException.ThrowIfNull(id);
+        if (!_tagsBound)
+        {
+            throw new InvalidOperationException("Tags not bound, trying to access " + id);
+        }
+
+        return _frozenTags.TryGetValue(id, out HolderSet<T>.Named? tag) ? tag : null;
     }
 
-    public Lifecycle RegistryLifecycle() => _registryLifecycle;
+    public IEnumerable<HolderSet<T>.Named> ListTags()
+    {
+        if (!_tagsBound)
+        {
+            throw new InvalidOperationException("Tags not bound");
+        }
 
-    public Registry<T> Freeze()
+        return _frozenTags.Values;
+    }
+
+    public HolderGetter<T> CreateRegistrationLookup()
+    {
+        ValidateWrite();
+        return new RegistrationLookup(this);
+    }
+
+    public Codec<T> ByNameCodec()
+    {
+        Codec<Holder<T>.Reference> referenceCodec = ReferenceHolderWithLifecycle();
+        return referenceCodec.FlatComapMap(
+            static holder => holder.Value(),
+            value => SafeCastToReference(WrapAsHolder(value)));
+    }
+
+    public Codec<Holder<T>> HolderByNameCodec() =>
+        ReferenceHolderWithLifecycle().FlatComapMap(
+            static holder => (Holder<T>)holder,
+            holder => SafeCastToReference(holder));
+
+    private Codec<Holder<T>.Reference> ReferenceHolderWithLifecycle()
+    {
+        Codec<Holder<T>.Reference> referenceCodec = Identifier.Codec.ComapFlatMap(
+            name => Get(name) is { } holder
+                ? DataResult<Holder<T>.Reference>.Success(holder)
+                : DataResult<Holder<T>.Reference>.Error(() => "Unknown registry key in " + Key() + ": " + name),
+            holder => holder.Key().Identifier);
+        return ExtraCodecs.OverrideLifecycle(
+            referenceCodec,
+            holder => GetRegistrationInfo(holder.Key())?.Lifecycle ?? Lifecycle.Experimental);
+    }
+
+    private DataResult<Holder<T>.Reference> SafeCastToReference(Holder<T> holder) =>
+        holder is Holder<T>.Reference reference
+            ? DataResult<Holder<T>.Reference>.Success(reference)
+            : DataResult<Holder<T>.Reference>.Error(() => "Unregistered holder in " + Key() + ": " + holder);
+
+    public HolderSet<T>.Named GetOrThrow(TagKey<T> id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return Get(id) ?? throw new InvalidOperationException("Missing tag " + id);
+    }
+
+    public Holder<T>? GetRandomElementOf(TagKey<T> tag, RandomSource random)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        ArgumentNullException.ThrowIfNull(random);
+        return Get(tag)?.GetRandomElement(random);
+    }
+
+    private Holder<T>.Reference GetOrCreateHolderOrThrow(ResourceKey<T> key)
+    {
+        if (_byKey.TryGetValue(key, out Holder<T>.Reference? existing))
+        {
+            return existing;
+        }
+
+        ValidateWrite(key);
+        var holder = Holder<T>.Reference.CreateStandAlone(this, key);
+        _byKey.Add(key, holder);
+        return holder;
+    }
+
+    private HolderSet<T>.Named GetOrCreateTagForRegistration(TagKey<T> tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        if (_frozenTags.TryGetValue(tag, out HolderSet<T>.Named? existing))
+        {
+            return existing;
+        }
+
+        var named = new HolderSet<T>.Named(this, tag);
+        _frozenTags.Add(tag, named);
+        return named;
+    }
+
+    public virtual Registry<T> Freeze()
     {
         if (_frozen)
         {
@@ -193,19 +373,108 @@ public sealed class MappedRegistry<T> : Registry<T>
         }
 
         _frozen = true;
+        foreach (KeyValuePair<T, Holder<T>.Reference> pair in _byValue)
+        {
+            pair.Value.BindValue(pair.Key);
+        }
+
+        List<Identifier> unboundEntries = _byKey
+            .Where(static pair => !pair.Value.IsBound())
+            .Select(static pair => pair.Key.Identifier)
+            .OrderBy(static id => id)
+            .ToList();
+        if (unboundEntries.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Unbound values in registry " + _key + ": " + JoinIdentifiers(unboundEntries));
+        }
+
+        if (_tagsBound)
+        {
+            throw new InvalidOperationException("Tags already present before freezing");
+        }
+
+        List<Identifier> unboundTags = _frozenTags
+            .Where(static pair => !pair.Value.IsBound())
+            .Select(static pair => pair.Key.Location)
+            .OrderBy(static id => id)
+            .ToList();
+        if (unboundTags.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Unbound tags in registry " + _key + ": " + JoinIdentifiers(unboundTags));
+        }
+
+        _tagsBound = true;
+        RefreshTagsInHolders();
         return this;
     }
 
+    private void RefreshTagsInHolders()
+    {
+        var tagsForElement = new Dictionary<Holder<T>.Reference, List<TagKey<T>>>(ReferenceEqualityComparer.Instance);
+        foreach (Holder<T>.Reference holder in _byKey.Values)
+        {
+            tagsForElement.Add(holder, new List<TagKey<T>>());
+        }
+
+        foreach (KeyValuePair<TagKey<T>, HolderSet<T>.Named> tag in _frozenTags)
+        {
+            foreach (Holder<T> value in tag.Value)
+            {
+                if (!value.CanSerializeIn(this))
+                {
+                    throw new InvalidOperationException(
+                        "Can't create named set " + tag.Key + " containing value " + value +
+                        " from outside registry " + this);
+                }
+
+                if (value is not Holder<T>.Reference reference)
+                {
+                    throw new InvalidOperationException(
+                        "Found direct holder " + value + " value in tag " + tag.Key);
+                }
+
+                tagsForElement[reference].Add(tag.Key);
+            }
+        }
+
+        foreach (KeyValuePair<Holder<T>.Reference, List<TagKey<T>>> pair in tagsForElement)
+        {
+            pair.Key.BindTags(pair.Value);
+        }
+    }
+
+    private static string JoinIdentifiers(List<Identifier> identifiers) =>
+        "[" + string.Join(", ", identifiers) + "]";
+
+    public IEnumerable<TOps> Keys<TOps>(DynamicOps<TOps> ops)
+    {
+        ArgumentNullException.ThrowIfNull(ops);
+        foreach (Identifier key in KeySet())
+        {
+            yield return ops.CreateString(key.ToString());
+        }
+    }
+
     public IEnumerator<T> GetEnumerator() =>
-        _byId.Select(static entry => entry.Value).GetEnumerator();
+        _byId.Select(static holder => holder.Value()).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    private sealed class Entry(ResourceKey<T> key, T value)
+    private sealed class RegistrationLookup(MappedRegistry<T> registry) : HolderGetter<T>
     {
-        public ResourceKey<T> Key { get; } = key;
+        public Holder<T>.Reference? Get(ResourceKey<T> id) => registry.GetOrCreateHolderOrThrow(id);
 
-        public T Value { get; } = value;
+        Holder<T>.Reference HolderGetter<T>.GetOrThrow(ResourceKey<T> id) =>
+            registry.GetOrCreateHolderOrThrow(id);
+
+        public HolderSet<T>.Named? Get(TagKey<T> id) => registry.GetOrCreateTagForRegistration(id);
+
+        HolderSet<T>.Named HolderGetter<T>.GetOrThrow(TagKey<T> id) =>
+            registry.GetOrCreateTagForRegistration(id);
+
+        public bool CanSerialize(HolderOwner<T> owner) => registry.CanSerialize(owner);
     }
 }
 
