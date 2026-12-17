@@ -1,0 +1,224 @@
+using MinecraftDotNet.Core;
+using MinecraftDotNet.Core.Registries;
+using MinecraftDotNet.Data.WorldGen;
+using MinecraftDotNet.Resources;
+using MinecraftDotNet.Serialization;
+using MinecraftDotNet.Tags;
+using Xunit;
+
+namespace MinecraftDotNet.Tests;
+
+/// <summary>
+/// Behavior checked against the Java 26.3 <c>RegistrySetBuilder</c>,
+/// <c>EmptyTagLookupWrapper</c> and <c>HolderLookup.RegistryLookup</c> sources.
+/// </summary>
+public class RegistrySetBuilderTests
+{
+    private static ResourceKey<Registry<TestValue>> RegistryKey(string path) =>
+        ResourceKey.CreateRegistryKey<TestValue>(Identifier.Parse(path));
+
+    private static ResourceKey<TestValue> Key(ResourceKey<Registry<TestValue>> registry, string path) =>
+        ResourceKey.Create(registry, Identifier.WithDefaultNamespace(path));
+
+    private static TagKey<TestValue> Tag(ResourceKey<Registry<TestValue>> registry, string path) =>
+        TagKey.Create(registry, Identifier.WithDefaultNamespace(path));
+
+    private static HolderLookup.Provider EmptyProvider() =>
+        HolderLookup.CreateProvider(Array.Empty<HolderLookup.IRegistryLookup>());
+
+    [Fact]
+    public void Build_registers_single_registry_and_wraps_tags()
+    {
+        ResourceKey<Registry<TestValue>> registryKey = RegistryKey("builder_test");
+        ResourceKey<TestValue> alphaKey = Key(registryKey, "alpha");
+        var alpha = new TestValue("alpha");
+        var builder = new RegistrySetBuilder().Add(registryKey, context => context.Register(alphaKey, alpha));
+
+        HolderLookup.Provider result = builder.Build(EmptyProvider());
+        HolderLookup.RegistryLookup<TestValue> lookup = result.LookupOrThrow(registryKey);
+
+        Assert.Same(registryKey, lookup.Key());
+        Assert.Same(Lifecycle.Stable, lookup.RegistryLifecycle());
+        Holder<TestValue>.Reference holder = lookup.GetOrThrow(alphaKey);
+        Assert.True(holder.IsBound());
+        Assert.Same(alpha, holder.Value());
+        Assert.Equal(new[] { alphaKey }, lookup.ListElementIds().ToArray());
+
+        TagKey<TestValue> tag = Tag(registryKey, "my_tag");
+        HolderSet<TestValue>.Named named = lookup.GetOrThrow(tag);
+        Assert.False(named.IsBound());
+        Assert.Equal(
+            "Tag " + tag + " can't be dereferenced during construction",
+            Assert.Throws<NotSupportedException>(() => named.Size()).Message);
+        Assert.Equal(
+            "Tags are not available in datagen",
+            Assert.Throws<NotSupportedException>(() => lookup.ListTags()).Message);
+    }
+
+    [Fact]
+    public void Build_exposes_context_lookups_and_elements_during_bootstrap()
+    {
+        ResourceKey<Registry<TestValue>> contextKey = RegistryKey("builder_context");
+        ResourceKey<Registry<TestValue>> newKey = RegistryKey("builder_new");
+        ResourceKey<TestValue> betaKey = Key(contextKey, "beta");
+        ResourceKey<TestValue> alphaKey = Key(newKey, "alpha");
+        var beta = new TestValue("beta");
+        var alpha = new TestValue("alpha");
+        var contextRegistry = new MappedRegistry<TestValue>(contextKey, Lifecycle.Stable);
+        Holder<TestValue>.Reference betaHolder = contextRegistry.Register(betaKey, beta);
+        contextRegistry.Freeze();
+        HolderLookup.Provider contextProvider =
+            HolderLookup.CreateProvider(new HolderLookup.IRegistryLookup[] { contextRegistry });
+        Holder<TestValue>.Reference? preview = null;
+        Holder<TestValue>.Reference? registered = null;
+
+        var builder = new RegistrySetBuilder().Add(newKey, context =>
+        {
+            HolderGetter<TestValue> contextLookup = context.Lookup<TestValue>(contextKey);
+            Assert.Same(betaHolder, contextLookup.GetOrThrow(betaKey));
+            Assert.Same(betaHolder, Assert.Single(context.ListContextElements<TestValue>(contextKey)));
+
+            HolderGetter<TestValue> newLookup = context.Lookup<TestValue>(newKey);
+            preview = newLookup.GetOrThrow(alphaKey);
+            Assert.False(preview.IsBound());
+            registered = context.Register(alphaKey, alpha);
+            Assert.Same(preview, registered);
+        });
+
+        HolderLookup.Provider result = builder.Build(contextProvider);
+
+        Assert.NotNull(preview);
+        Assert.NotNull(registered);
+        Assert.Same(preview, registered);
+        Assert.True(preview!.IsBound());
+        Assert.Same(alpha, preview.Value());
+        Assert.Same(betaHolder, result.LookupOrThrow(contextKey).GetOrThrow(betaKey));
+        Assert.Same(preview, result.LookupOrThrow(newKey).GetOrThrow(alphaKey));
+        Assert.Equal(
+            new[] { "minecraft:builder_context", "minecraft:builder_new" },
+            result.ListRegistryKeys().Select(static key => key.Identifier.ToString()).Order().ToArray());
+    }
+
+    [Fact]
+    public void Build_reports_duplicate_registration_errors()
+    {
+        ResourceKey<Registry<TestValue>> registryKey = RegistryKey("builder_duplicate");
+        ResourceKey<TestValue> alphaKey = Key(registryKey, "alpha");
+        var builder = new RegistrySetBuilder().Add(registryKey, context =>
+        {
+            context.Register(alphaKey, new TestValue("first"));
+            context.Register(alphaKey, new TestValue("second"));
+        });
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => builder.Build(EmptyProvider()));
+        Assert.Equal("Errors during registry creation", error.Message);
+        AggregateException inner = Assert.IsType<AggregateException>(error.InnerException);
+        Assert.Equal(
+            "Duplicate registration for " + alphaKey + ", new=second, old=first",
+            Assert.Single(inner.InnerExceptions).Message);
+    }
+
+    [Fact]
+    public void Build_reports_holders_created_but_not_registered()
+    {
+        ResourceKey<Registry<TestValue>> registryKey = RegistryKey("builder_missing");
+        ResourceKey<TestValue> alphaKey = Key(registryKey, "alpha");
+        ResourceKey<TestValue> missingKey = Key(registryKey, "missing");
+        var builder = new RegistrySetBuilder().Add(registryKey, context =>
+        {
+            context.Register(alphaKey, new TestValue("alpha"));
+            context.Lookup<TestValue>(registryKey).GetOrThrow(missingKey);
+        });
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => builder.Build(EmptyProvider()));
+        Assert.Equal("Errors during registry creation", error.Message);
+        AggregateException inner = Assert.IsType<AggregateException>(error.InnerException);
+        Assert.Equal(
+            "No value registered for key minecraft:missing",
+            Assert.Single(inner.InnerExceptions).Message);
+    }
+
+    [Fact]
+    public void Filter_elements_filters_get_and_list_but_keeps_tags()
+    {
+        ResourceKey<Registry<TestValue>> registryKey = RegistryKey("filter_test");
+        ResourceKey<TestValue> alphaKey = Key(registryKey, "alpha");
+        ResourceKey<TestValue> betaKey = Key(registryKey, "beta");
+        TagKey<TestValue> tag = Tag(registryKey, "my_tag");
+        var alpha = new TestValue("alpha");
+        var beta = new TestValue("beta");
+        var registry = new MappedRegistry<TestValue>(registryKey, Lifecycle.Stable);
+        Holder<TestValue>.Reference alphaHolder = registry.Register(alphaKey, alpha);
+        Holder<TestValue>.Reference betaHolder = registry.Register(betaKey, beta);
+        registry.BindTags(new Dictionary<TagKey<TestValue>, List<Holder<TestValue>>>
+        {
+            [tag] = [alphaHolder, betaHolder],
+        });
+        registry.Freeze();
+
+        HolderLookup.RegistryLookup<TestValue> filtered = registry.FilterElements(value => value.Name == "alpha");
+
+        Assert.Same(registryKey, filtered.Key());
+        Assert.Same(Lifecycle.Stable, filtered.RegistryLifecycle());
+        Assert.Same(alphaHolder, filtered.Get(alphaKey));
+        Assert.Null(filtered.Get(betaKey));
+        Assert.Equal(new[] { alphaHolder }, filtered.ListElements().ToArray());
+        Assert.Equal(new[] { alphaKey }, filtered.ListElementIds().ToArray());
+        Assert.Same(registry.Get(tag), filtered.Get(tag));
+        Assert.Equal(new[] { registry.Get(tag)! }, filtered.ListTags().ToArray());
+        Assert.True(filtered.CanSerialize(registry));
+        Assert.Throws<ArgumentNullException>(() => registry.FilterElements(null!));
+    }
+
+    [Fact]
+    public void Empty_tag_wrapper_matches_java()
+    {
+        ResourceKey<Registry<TestValue>> registryKey = RegistryKey("empty_tag_test");
+        ResourceKey<TestValue> alphaKey = Key(registryKey, "alpha");
+        TagKey<TestValue> tag = Tag(registryKey, "my_tag");
+        var alpha = new TestValue("alpha");
+        var registry = new MappedRegistry<TestValue>(registryKey, Lifecycle.Stable);
+        Holder<TestValue>.Reference alphaHolder = registry.Register(alphaKey, alpha);
+        registry.Freeze();
+
+        HolderLookup.RegistryLookup<TestValue> wrapped =
+            EmptyTagLookupWrapper.Wrap<TestValue>(registry);
+        Assert.Same(wrapped, EmptyTagLookupWrapper.Wrap<TestValue>(wrapped));
+        Assert.Equal(wrapped, EmptyTagLookupWrapper.Wrap<TestValue>(registry));
+        Assert.NotSame(registry, wrapped);
+        Assert.Same(registryKey, wrapped.Key());
+        Assert.Same(Lifecycle.Stable, wrapped.RegistryLifecycle());
+        Assert.Same(alphaHolder, wrapped.GetOrThrow(alphaKey));
+        Assert.Equal(new[] { alphaKey }, wrapped.ListElementIds().ToArray());
+        Assert.True(wrapped.CanSerialize(registry));
+        Assert.False(wrapped.CanSerialize(wrapped));
+
+        HolderSet<TestValue>.Named named = wrapped.GetOrThrow(tag);
+        Assert.False(named.IsBound());
+        Assert.Equal(
+            "Tag " + tag + " can't be dereferenced during construction",
+            Assert.Throws<NotSupportedException>(() => named.Size()).Message);
+        Assert.NotNull(wrapped.Get(tag));
+        Assert.Equal(
+            "Tags are not available in datagen",
+            Assert.Throws<NotSupportedException>(() => wrapped.ListTags()).Message);
+
+        HolderLookup.Provider provider =
+            HolderLookup.CreateProvider(new HolderLookup.IRegistryLookup[] { registry });
+        HolderLookup.Provider wrappedProvider = EmptyTagLookupWrapper.Wrap(provider);
+        HolderLookup.RegistryLookup<TestValue> wrappedLookup = wrappedProvider.LookupOrThrow(registryKey);
+        Assert.IsType<EmptyTagLookupWrapper<TestValue>>(wrappedLookup);
+        Assert.Same(wrappedLookup, wrappedProvider.LookupOrThrow(registryKey));
+        Assert.Same(alphaHolder, wrappedLookup.GetOrThrow(alphaKey));
+        Assert.Equal(
+            "Tags are not available in datagen",
+            Assert.Throws<NotSupportedException>(() => wrappedLookup.ListTags()).Message);
+    }
+
+    private sealed record TestValue(string Name)
+    {
+        public override string ToString() => Name;
+    }
+}

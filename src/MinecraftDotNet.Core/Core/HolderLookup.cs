@@ -39,6 +39,38 @@ public static class HolderLookup
         new Lifecycle RegistryLifecycle();
 
         IResourceKey IRegistryLookup.RegistryKey => Key();
+
+        RegistryLookup<U>? IRegistryLookup.Typed<U>() =>
+            this is RegistryLookup<U> typed ? typed : null;
+
+        RegistryLookup<T> FilterElements(Func<T, bool> filter) =>
+            HolderLookup.CreateFilteredLookup(this, filter);
+    }
+
+    /// <summary>
+    /// Java <c>HolderLookup.RegistryLookup.Delegate</c>. Default methods
+    /// forward to <see cref="Parent"/>.
+    /// </summary>
+    public interface RegistryLookupDelegate<T> : RegistryLookup<T>
+        where T : class
+    {
+        RegistryLookup<T> Parent();
+
+        ResourceKey<Registry<T>> RegistryLookup<T>.Key() => Parent().Key();
+
+        Lifecycle RegistryLookup<T>.RegistryLifecycle() => Parent().RegistryLifecycle();
+
+        Lifecycle IRegistryLookup.RegistryLifecycle() => Parent().RegistryLifecycle();
+
+        Holder<T>.Reference? HolderGetter<T>.Get(ResourceKey<T> id) => Parent().Get(id);
+
+        IEnumerable<Holder<T>.Reference> HolderLookup<T>.ListElements() => Parent().ListElements();
+
+        HolderSet<T>.Named? HolderGetter<T>.Get(TagKey<T> id) => Parent().Get(id);
+
+        IEnumerable<HolderSet<T>.Named> HolderLookup<T>.ListTags() => Parent().ListTags();
+
+        bool HolderOwner<T>.CanSerialize(HolderOwner<T> owner) => Parent().CanSerialize(owner);
     }
 
     /// <summary>
@@ -50,6 +82,9 @@ public static class HolderLookup
         IResourceKey RegistryKey { get; }
 
         Lifecycle RegistryLifecycle();
+
+        HolderLookup.RegistryLookup<T>? Typed<T>()
+            where T : class;
     }
 
     /// <summary>
@@ -73,7 +108,7 @@ public static class HolderLookup
             where T : class
         {
             ArgumentNullException.ThrowIfNull(key);
-            return LookupRegistry(key) as RegistryLookup<T>;
+            return LookupRegistry(key)?.Typed<T>();
         }
 
         HolderLookup.RegistryLookup<T> LookupOrThrow<T>(ResourceKey<Registry<T>> key)
@@ -142,6 +177,16 @@ public static class HolderLookup
         return new SimpleProvider(map);
     }
 
+    internal static RegistryLookup<T> CreateFilteredLookup<T>(
+        RegistryLookup<T> parent,
+        Func<T, bool> filter)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(filter);
+        return new FilteredRegistryLookup<T>(parent, filter);
+    }
+
     private sealed class SimpleProvider(Dictionary<Identifier, IRegistryLookup> lookups) : Provider
     {
         public IEnumerable<IResourceKey> ListRegistryKeys() =>
@@ -152,6 +197,20 @@ public static class HolderLookup
             ArgumentNullException.ThrowIfNull(key);
             return lookups.TryGetValue(key.Identifier, out IRegistryLookup? lookup) ? lookup : null;
         }
+    }
+
+    private sealed class FilteredRegistryLookup<T>(
+        RegistryLookup<T> parent,
+        Func<T, bool> filter) : RegistryLookupDelegate<T>
+        where T : class
+    {
+        public RegistryLookup<T> Parent() => parent;
+
+        public Holder<T>.Reference? Get(ResourceKey<T> id) =>
+            parent.Get(id) is { } holder && filter(holder.Value()) ? holder : null;
+
+        public IEnumerable<Holder<T>.Reference> ListElements() =>
+            parent.ListElements().Where(holder => filter(holder.Value()));
     }
 }
 
@@ -165,6 +224,12 @@ public static class HolderLookupExtensions
     public static IEnumerable<TagKey<T>> ListTagIds<T>(this HolderLookup<T> lookup)
         where T : class =>
         ((HolderLookup<T>)lookup).ListTagIds();
+
+    public static HolderLookup.RegistryLookup<T> FilterElements<T>(
+        this HolderLookup.RegistryLookup<T> lookup,
+        Func<T, bool> filter)
+        where T : class =>
+        ((HolderLookup.RegistryLookup<T>)lookup).FilterElements(filter);
 
     public static IEnumerable<IResourceKey> ListRegistryKeys(this HolderLookup.Provider provider) =>
         ((HolderLookup.Provider)provider).ListRegistryKeys();
