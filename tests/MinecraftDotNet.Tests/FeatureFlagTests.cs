@@ -42,6 +42,9 @@ public class FeatureFlagTests
         Assert.Equal(empty, vanillaSet.Subtract(vanillaSet).Join(empty));
         Assert.Same(both, empty.Join(both));
         Assert.Same(both, both.Join(empty));
+        Assert.Equal(0, empty.GetHashCode());
+        Assert.Equal(-1731926831, vanillaSet.GetHashCode());
+        Assert.Equal(-900350358, both.GetHashCode());
         Assert.True(registry.IsSubset(both));
         Assert.Equal(registry.AllFlags(), registry.FromNames(
             new[] { Identifier.Parse("minecraft:vanilla"), Identifier.Parse("minecraft:trade_rebalance") }));
@@ -57,10 +60,21 @@ public class FeatureFlagTests
         Codec<FeatureFlagSet> codec = registry.Codec();
         Tag encoded = codec.EncodeStart(NbtOps.Instance, both).GetOrThrow();
         Assert.Equal(both, codec.Parse(NbtOps.Instance, encoded).GetOrThrow());
-        DataResult<FeatureFlagSet> unknownResult =
-            codec.Parse(NbtOps.Instance, new ListTag { StringTag.ValueOf("minecraft:unknown") });
+        DataResult<FeatureFlagSet> unknownResult = codec.Parse(
+            NbtOps.Instance,
+            new ListTag
+            {
+                StringTag.ValueOf("minecraft:unknown"),
+                StringTag.ValueOf("minecraft:unknown"),
+            });
         Assert.False(unknownResult.IsSuccess);
         Assert.Equal("Unknown feature ids: [minecraft:unknown]", unknownResult.ErrorMessage);
+
+        var duplicateBuilder = new FeatureFlagRegistry.Builder("duplicate");
+        FeatureFlag first = duplicateBuilder.CreateVanilla("flag");
+        Assert.Throws<InvalidOperationException>(() => duplicateBuilder.CreateVanilla("flag"));
+        FeatureFlagRegistry duplicateRegistry = duplicateBuilder.Build();
+        Assert.False(duplicateRegistry.AllFlags().Contains(first));
     }
 
     [Fact]

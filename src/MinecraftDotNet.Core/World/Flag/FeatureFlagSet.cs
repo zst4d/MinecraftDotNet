@@ -147,5 +147,11 @@ public sealed class FeatureFlagSet
             && ReferenceEquals(_universe, that._universe)
             && _mask == that._mask);
 
-    public override int GetHashCode() => unchecked((int)(_mask ^ (_mask >>> 32)));
+    public override int GetHashCode()
+    {
+        long hash = unchecked(_mask * (long)0x9E3779B97F4A7C15UL);
+        hash ^= (long)((ulong)hash >>> 32);
+        hash ^= (long)((ulong)hash >>> 16);
+        return unchecked((int)hash);
+    }
 }

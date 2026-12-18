@@ -21,8 +21,8 @@ namespace MinecraftDotNet.Core;
 /// <para>
 /// As in Java 26.3, registered holders get their value when the registry is
 /// frozen. Reading a value before <see cref="Freeze"/> throws
-/// <see cref="InvalidOperationException"/>. Not ported: intrusive holders,
-/// tag reload, data components and synchronization. See <c>docs/COMPATIBILITY.md</c>.
+/// <see cref="InvalidOperationException"/>. Not ported: tag reload, data
+/// components and synchronization. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public class MappedRegistry<T> : WritableRegistry<T>
@@ -314,12 +314,12 @@ public class MappedRegistry<T> : WritableRegistry<T>
             return existing;
         }
 
-        ValidateWrite(key);
         if (_unregisteredIntrusiveHolders is not null)
         {
             throw new InvalidOperationException("This registry can't create new holders without value");
         }
 
+        ValidateWrite(key);
         var holder = Holder<T>.Reference.CreateStandAlone(this, key);
         _byKey.Add(key, holder);
         return holder;
@@ -327,13 +327,13 @@ public class MappedRegistry<T> : WritableRegistry<T>
 
     public Holder<T>.Reference CreateIntrusiveHolder(T value)
     {
-        ArgumentNullException.ThrowIfNull(value);
         if (_unregisteredIntrusiveHolders is null)
         {
             throw new InvalidOperationException("This registry can't create intrusive holders");
         }
 
         ValidateWrite();
+        ArgumentNullException.ThrowIfNull(value);
         if (!_unregisteredIntrusiveHolders.TryGetValue(value, out Holder<T>.Reference? holder))
         {
             holder = Holder<T>.Reference.CreateIntrusive(this, value);

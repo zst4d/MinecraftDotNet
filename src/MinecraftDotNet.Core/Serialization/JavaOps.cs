@@ -34,18 +34,19 @@ public sealed class JavaOps : DynamicOps<object>
             long value => outOps.CreateLong(value),
             float value => outOps.CreateFloat(value),
             double value => outOps.CreateDouble(value),
+            byte or ushort or uint or ulong => outOps.CreateNumeric(input),
             string value => outOps.CreateString(value),
             Dictionary<string, object?> map => outOps.CreateMap(map.Select(
                 pair => Pair<U, U>.Of(outOps.CreateString(pair.Key), ConvertTo(outOps, pair.Value!)))),
             List<object?> list => outOps.CreateList(list.Select(value => ConvertTo(outOps, value!))),
-            _ => outOps.Empty(),
+            _ => throw new InvalidOperationException("Don't know how to convert " + input),
         };
     }
 
     public override DataResult<object> GetNumberValue(object input) =>
         input is sbyte or byte or short or ushort or int or uint or long or ulong or float or double
             ? DataResult<object>.Success(input)
-            : DataResult<object>.Error(() => "Not a number");
+            : DataResult<object>.Error(() => "Not a number: " + input);
 
     public override object CreateNumeric(object value) => value;
 
@@ -64,14 +65,14 @@ public sealed class JavaOps : DynamicOps<object>
     public override DataResult<bool> GetBooleanValue(object input) =>
         input is bool value
             ? DataResult<bool>.Success(value)
-            : DataResult<bool>.Error(() => "Not a boolean");
+            : DataResult<bool>.Error(() => "Not a boolean: " + input);
 
     public override object CreateBoolean(bool value) => value;
 
     public override DataResult<string> GetStringValue(object input) =>
         input is string value
             ? DataResult<string>.Success(value)
-            : DataResult<string>.Error(() => "Not a string");
+            : DataResult<string>.Error(() => "Not a string: " + input);
 
     public override object CreateString(string value) => value;
 
@@ -88,32 +89,38 @@ public sealed class JavaOps : DynamicOps<object>
             return DataResult<object>.Success(copy);
         }
 
-        return DataResult<object>.Error(() => "mergeToList called with not a list: " + list, list);
+        return DataResult<object>.Error(() => "Not a list: " + list);
     }
 
     public override DataResult<object> MergeToList(object list, IEnumerable<object> values)
     {
         ArgumentNullException.ThrowIfNull(values);
+        List<object?> additions = values.Cast<object?>().ToList();
         if (list is null)
         {
-            return DataResult<object>.Success(new List<object?>(values));
+            return DataResult<object>.Success(additions);
         }
 
         if (list is List<object?> existing)
         {
+            if (additions.Count == 0)
+            {
+                return DataResult<object>.Success(existing);
+            }
+
             var copy = new List<object?>(existing);
-            copy.AddRange(values);
+            copy.AddRange(additions);
             return DataResult<object>.Success(copy);
         }
 
-        return DataResult<object>.Error(() => "mergeToList called with not a list: " + list, list);
+        return DataResult<object>.Error(() => "Not a list: " + list);
     }
 
     public override DataResult<object> MergeToMap(object map, object key, object value)
     {
         if (key is not string stringKey)
         {
-            return DataResult<object>.Error(() => "key is not a string: " + key, map ?? EmptyMap());
+            return DataResult<object>.Error(() => "key is not a string: " + key);
         }
 
         if (map is null)
@@ -121,13 +128,13 @@ public sealed class JavaOps : DynamicOps<object>
             return DataResult<object>.Success(new Dictionary<string, object?> { [stringKey] = value });
         }
 
-        if (map is Dictionary<string, object?> values)
+        if (map is Dictionary<string, object?> existing)
         {
-            var copy = new Dictionary<string, object?>(values) { [stringKey] = value };
+            var copy = new Dictionary<string, object?>(existing) { [stringKey] = value };
             return DataResult<object>.Success(copy);
         }
 
-        return DataResult<object>.Error(() => "mergeToMap called with not a map: " + map, map);
+        return DataResult<object>.Error(() => "Not a map: " + map);
     }
 
     public override DataResult<object> MergeToMap(object map, MapLike<object> values)
@@ -135,17 +142,21 @@ public sealed class JavaOps : DynamicOps<object>
         ArgumentNullException.ThrowIfNull(values);
         if (map is not null and not Dictionary<string, object?>)
         {
-            return DataResult<object>.Error(() => "mergeToMap called with not a map: " + map, map);
+            return DataResult<object>.Error(() => "Not a map: " + map);
+        }
+
+        List<Pair<object, object>> entries = values.Entries().ToList();
+        if (map is Dictionary<string, object?> existingMap && entries.Count == 0)
+        {
+            return DataResult<object>.Success(existingMap);
         }
 
         var output = map is Dictionary<string, object?> dictionary
             ? new Dictionary<string, object?>(dictionary)
             : new Dictionary<string, object?>();
         var missed = new List<object>();
-        bool any = false;
-        foreach (Pair<object, object> entry in values.Entries())
+        foreach (Pair<object, object> entry in entries)
         {
-            any = true;
             if (entry.First is string stringKey)
             {
                 output[stringKey] = entry.Second;
@@ -154,11 +165,6 @@ public sealed class JavaOps : DynamicOps<object>
             {
                 missed.Add(entry.First);
             }
-        }
-
-        if (!any && map is null)
-        {
-            output = new Dictionary<string, object?>();
         }
 
         if (missed.Count > 0)
@@ -202,7 +208,10 @@ public sealed class JavaOps : DynamicOps<object>
                 throw new InvalidOperationException("Cannot create map with non-string key: " + entry.First);
             }
 
-            result[key] = entry.Second;
+            if (!result.TryAdd(key, entry.Second))
+            {
+                throw new InvalidOperationException("Duplicate key " + key);
+            }
         }
 
         return result;
@@ -215,7 +224,7 @@ public sealed class JavaOps : DynamicOps<object>
             return DataResult<IEnumerable<object>>.Success(list.Select(static value => value!));
         }
 
-        return DataResult<IEnumerable<object>>.Error(() => "Not a list: " + input);
+        return DataResult<IEnumerable<object>>.Error(() => "Not an list: " + input);
     }
 
     public override object CreateList(IEnumerable<object> input)

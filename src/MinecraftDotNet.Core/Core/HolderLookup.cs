@@ -9,9 +9,9 @@ namespace MinecraftDotNet.Core;
 /// <summary>
 /// A holder lookup that can list elements and tags.
 /// Partial port of the Java 26.3 <c>net.minecraft.core.HolderLookup</c>.
-/// Ported: element/tag listing, registry lookup contract and registry provider
-/// lookup with registry listings, creation, lifecycle folding and
-/// <see cref="RegistryOps{T}"/> creation. Not ported: feature filtering.
+/// Ported: element/tag listing, feature filtering, registry lookup contract and
+/// registry provider lookup with registry listings, creation, lifecycle folding
+/// and <see cref="RegistryOps{T}"/> creation.
 /// </summary>
 public interface HolderLookup<T> : HolderGetter<T>
     where T : class

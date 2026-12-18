@@ -71,7 +71,7 @@ public static class Cloner
                 Func<HolderLookup.Provider> clonedRegistriesProvider) =>
                 PatchedRegistry<T>.CreateLazyFullPatchedRegistries(
                     key,
-                    codec,
+                    clonerFactory,
                     baseProvider,
                     patchProvider,
                     clonedRegistriesProvider);

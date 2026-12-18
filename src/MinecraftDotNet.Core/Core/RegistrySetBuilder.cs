@@ -189,8 +189,7 @@ public class RegistrySetBuilder
             (baseProvider, patchProvider, clonerFactory, clonedRegistriesProvider) =>
                 PatchedRegistry<T>.CreateLazyFullPatchedRegistries(
                     key,
-                    clonerFactory.GetCloner(key)
-                        ?? throw new InvalidOperationException("No cloner for " + key.Identifier),
+                    clonerFactory,
                     baseProvider,
                     patchProvider,
                     clonedRegistriesProvider));
@@ -225,20 +224,36 @@ public class RegistrySetBuilder
     {
         public IEnumerable<RegistryDeclaration> RequiredRegistries()
         {
-            if (!clonerFactory.TryGetEntry(key, out Cloner.Factory.IClonerEntry? entry) || entry is null)
+            if (clonerFactory.TryGetEntry(key, out Cloner.Factory.IClonerEntry? entry) && entry is not null)
             {
-                throw new InvalidOperationException("No cloner for " + key.Identifier);
+                yield return new RegistryDeclaration(
+                    entry.Key,
+                    () => new PlaceholderBootstrappedRegistryState(entry.CreateEmptyLookup()),
+                    entry.CreatePatchedLookup);
+                yield break;
             }
 
             yield return new RegistryDeclaration(
-                entry.Key,
-                () => new PlaceholderBootstrappedRegistryState(entry.CreateEmptyLookup()),
-                entry.CreatePatchedLookup);
+                key,
+                () => new PlaceholderBootstrappedRegistryState(new MissingClonerLookup(key)),
+                (_, _, _, _) => throw new InvalidOperationException("No cloner for " + key.Identifier));
         }
 
         public void Apply(BuildState state)
         {
         }
+    }
+
+    private sealed class MissingClonerLookup(IResourceKey key) : HolderLookup.IRegistryLookup
+    {
+        public IResourceKey RegistryKey => key;
+
+        public Lifecycle RegistryLifecycle() => Lifecycle.Stable;
+
+        public HolderLookup.RegistryLookup<T>? Typed<T>()
+            where T : class => null;
+
+        public HolderLookup.IRegistryLookup WrapWithEmptyTags() => this;
     }
 
     private sealed class PlaceholderBootstrappedRegistryState(HolderLookup.IRegistryLookup registryLookup)

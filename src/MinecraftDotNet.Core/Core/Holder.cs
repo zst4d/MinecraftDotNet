@@ -142,11 +142,13 @@ public interface Holder<T>
             return new Reference(owner, key, null);
         }
 
-        /// <summary>Java <c>Holder.Reference.createIntrusive</c>.</summary>
-        public static Reference CreateIntrusive(HolderOwner<T> owner, T value)
+        /// <summary>
+        /// Java <c>Holder.Reference.createIntrusive</c>. As in Java, the value
+        /// may be null; binding a different value later throws.
+        /// </summary>
+        public static Reference CreateIntrusive(HolderOwner<T> owner, T? value)
         {
             ArgumentNullException.ThrowIfNull(owner);
-            ArgumentNullException.ThrowIfNull(value);
             return new Reference(owner, null, value, intrusive: true);
         }
 

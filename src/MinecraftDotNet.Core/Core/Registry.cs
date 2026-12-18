@@ -14,8 +14,8 @@ namespace MinecraftDotNet.Core;
 /// Ported: id map, registry lookups, resource keys, holders, key and entry
 /// views, lifecycle, freezing, registration info, random lookup, keys for
 /// <c>Keyable</c>, <c>byNameCodec</c> and <c>holderByNameCodec</c>.
-/// Not ported: intrusive holders, tag reload, data components, sample component
-/// lookup, feature filtering, built-in registries and synchronization.
+/// Not ported: tag reload, data components, sample component lookup, built-in
+/// registries and synchronization.
 /// Java <c>Optional</c> results map to nullable results.
 /// </remarks>
 public interface IRegistry : HolderLookup.IRegistryLookup

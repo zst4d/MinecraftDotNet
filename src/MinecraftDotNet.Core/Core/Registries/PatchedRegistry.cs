@@ -84,16 +84,18 @@ public class PatchedRegistry<T> : HolderLookup.RegistryLookup<T>
 
     internal static PatchedRegistry<T> CreateLazyFullPatchedRegistries(
         ResourceKey<Registry<T>> registryKey,
-        Cloner<T> cloner,
+        Cloner.Factory clonerFactory,
         HolderLookup.Provider baseProvider,
         HolderLookup.Provider patchProvider,
         Func<HolderLookup.Provider> clonedRegistriesProvider)
     {
         ArgumentNullException.ThrowIfNull(registryKey);
-        ArgumentNullException.ThrowIfNull(cloner);
+        ArgumentNullException.ThrowIfNull(clonerFactory);
         ArgumentNullException.ThrowIfNull(baseProvider);
         ArgumentNullException.ThrowIfNull(patchProvider);
         ArgumentNullException.ThrowIfNull(clonedRegistriesProvider);
+        Cloner<T> cloner = clonerFactory.GetCloner(registryKey)
+            ?? throw new InvalidOperationException("No cloner for " + registryKey.Identifier);
         HolderLookup.RegistryLookup<T> patchContents = patchProvider.LookupOrThrow(registryKey);
         HolderLookup.RegistryLookup<T> baseContents = baseProvider.LookupOrThrow(registryKey);
         Lifecycle lifecycle = patchContents.RegistryLifecycle().Add(baseContents.RegistryLifecycle());

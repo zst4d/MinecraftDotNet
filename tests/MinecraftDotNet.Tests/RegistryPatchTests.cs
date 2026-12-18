@@ -1,5 +1,6 @@
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Core.Registries;
+using MinecraftDotNet.Nbt;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Tags;
@@ -69,6 +70,38 @@ public class RegistryPatchTests
             "Failed to encode: bad encode",
             Assert.Throws<InvalidOperationException>(
                 () => encodeFail.GetCloner(badKey)!.Clone("alpha", provider, provider)).Message);
+    }
+
+    [Fact]
+    public void JavaOps_conversion_and_error_messages_match_java()
+    {
+        Assert.Equal((byte)7, JavaOps.Instance.ConvertTo(JavaOps.Instance, (byte)7));
+        Assert.Equal(
+            "Don't know how to convert System.Object",
+            Assert.Throws<InvalidOperationException>(
+                () => JavaOps.Instance.ConvertTo(NbtOps.Instance, new object())).Message);
+        Assert.Equal("Not a number: x", JavaOps.Instance.GetNumberValue("x").ErrorMessage);
+        Assert.Equal("Not a boolean: x", JavaOps.Instance.GetBooleanValue("x").ErrorMessage);
+        Assert.Equal("Not a string: 7", JavaOps.Instance.GetStringValue(7).ErrorMessage);
+        Assert.Equal("Not a list: x", JavaOps.Instance.MergeToList("x", 1).ErrorMessage);
+        Assert.Equal(
+            "Not a list: x",
+            JavaOps.Instance.MergeToList("x", new object[] { 1 }).ErrorMessage);
+        Assert.Equal(
+            "Not an list: x",
+            JavaOps.Instance.GetStream("x").ErrorMessage);
+        Assert.Equal(
+            "Not a map: x",
+            JavaOps.Instance.MergeToMap("x", "key", 1).ErrorMessage);
+        Assert.Equal(
+            "Not a map: x",
+            JavaOps.Instance.MergeToMap("x", MapLike<object>.ForMap(
+                Array.Empty<Pair<object, object>>(), JavaOps.Instance)).ErrorMessage);
+        var existing = new Dictionary<string, object?> { ["alpha"] = 1 };
+        Assert.Same(
+            existing,
+            JavaOps.Instance.MergeToMap(existing, MapLike<object>.ForMap(
+                Array.Empty<Pair<object, object>>(), JavaOps.Instance)).Result());
     }
 
     // ---- Patch building ----
@@ -210,6 +243,7 @@ public class RegistryPatchTests
         ResourceKey<TestValue> alphaKey = ResourceKey.Create(key, Identifier.Parse("alpha"));
         ResourceKey<TestValue> betaKey = ResourceKey.Create(key, Identifier.Parse("beta"));
         Holder<TestValue>.Reference holder = registry.CreateIntrusiveHolder(alpha);
+        HolderGetter<TestValue> registrationLookup = registry.CreateRegistrationLookup();
 
         InvalidOperationException missingHolder = Assert.Throws<InvalidOperationException>(
             () => registry.Register(betaKey, beta));
@@ -222,12 +256,21 @@ public class RegistryPatchTests
             () => registry.Freeze());
         Assert.StartsWith("Some intrusive holders were not registered: ", unregistered.Message);
         Assert.False(holder.IsBound());
+        Assert.Equal(
+            "This registry can't create new holders without value",
+            Assert.Throws<InvalidOperationException>(
+                () => registrationLookup.Get(betaKey)).Message);
+        Assert.False(Holder<TestValue>.Reference.CreateIntrusive(registry, null).IsBound());
 
         var normal = new MappedRegistry<TestValue>(key, Lifecycle.Stable);
         Assert.Equal(
             "This registry can't create intrusive holders",
             Assert.Throws<InvalidOperationException>(
                 () => normal.CreateIntrusiveHolder(alpha)).Message);
+        Assert.Equal(
+            "This registry can't create intrusive holders",
+            Assert.Throws<InvalidOperationException>(
+                () => normal.CreateIntrusiveHolder(null!)).Message);
 
         var completed = new MappedRegistry<TestValue>(key, Lifecycle.Stable, intrusiveHolders: true);
         Holder<TestValue>.Reference completedHolder = completed.CreateIntrusiveHolder(alpha);

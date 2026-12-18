@@ -7,7 +7,6 @@ namespace MinecraftDotNet.Core;
 /// <summary>
 /// A <see cref="MappedRegistry{T}"/> with a default value for unknown keys and ids.
 /// Port of the Java 26.3 <c>net.minecraft.core.DefaultedMappedRegistry</c>.
-/// The intrusive-holders constructor flag is not ported.
 /// </summary>
 public class DefaultedMappedRegistry<T> : MappedRegistry<T>, DefaultedRegistry<T>
     where T : class

@@ -79,8 +79,8 @@ public class FeatureFlagRegistry
         Identifier.Codec.ListOf().ComapFlatMap(
             ids =>
             {
-                var unknownIds = new List<Identifier>();
-                FeatureFlagSet result = FromNames(ids, unknownIds.Add);
+                var unknownIds = new HashSet<Identifier>();
+                FeatureFlagSet result = FromNames(ids, id => unknownIds.Add(id));
                 return unknownIds.Count > 0
                     ? DataResult<FeatureFlagSet>.Error(
                         () => "Unknown feature ids: [" + string.Join(", ", unknownIds) + "]",
@@ -113,7 +113,9 @@ public class FeatureFlagRegistry
             }
 
             var result = new FeatureFlag(_universe, _id++);
-            if (!_flags.TryAdd(name, result))
+            bool duplicate = _flags.ContainsKey(name);
+            _flags[name] = result;
+            if (duplicate)
             {
                 throw new InvalidOperationException("Duplicate feature flag " + name);
             }
