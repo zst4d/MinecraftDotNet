@@ -16,7 +16,16 @@ public class DefaultedMappedRegistry<T> : MappedRegistry<T>, DefaultedRegistry<T
     private Holder<T>.Reference? _defaultValue;
 
     public DefaultedMappedRegistry(string defaultKey, ResourceKey<Registry<T>> key, Lifecycle lifecycle)
-        : base(key, lifecycle)
+        : this(defaultKey, key, lifecycle, false)
+    {
+    }
+
+    public DefaultedMappedRegistry(
+        string defaultKey,
+        ResourceKey<Registry<T>> key,
+        Lifecycle lifecycle,
+        bool intrusiveHolders)
+        : base(key, lifecycle, intrusiveHolders)
     {
         ArgumentNullException.ThrowIfNull(defaultKey);
         _defaultKey = Identifier.Parse(defaultKey);

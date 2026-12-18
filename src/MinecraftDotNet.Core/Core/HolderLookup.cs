@@ -2,6 +2,7 @@ using MinecraftDotNet.Core.Registries;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Tags;
+using MinecraftDotNet.World.Flag;
 
 namespace MinecraftDotNet.Core;
 
@@ -49,6 +50,20 @@ public static class HolderLookup
 
         RegistryLookup<T> FilterElements(Func<T, bool> filter) =>
             HolderLookup.CreateFilteredLookup(this, filter);
+
+        RegistryLookup<T> FilterFeatures(FeatureFlagSet enabledFeatures)
+        {
+            ArgumentNullException.ThrowIfNull(enabledFeatures);
+            if (!FeatureElementRegistry.IsFiltered(Key().Identifier))
+            {
+                return this;
+            }
+
+            return FilterElements(value => value is FeatureElement element
+                ? element.IsEnabled(enabledFeatures)
+                : throw new InvalidCastException(
+                    "Feature-filtered registry element does not implement FeatureElement: " + value));
+        }
     }
 
     /// <summary>
@@ -238,6 +253,12 @@ public static class HolderLookupExtensions
         Func<T, bool> filter)
         where T : class =>
         ((HolderLookup.RegistryLookup<T>)lookup).FilterElements(filter);
+
+    public static HolderLookup.RegistryLookup<T> FilterFeatures<T>(
+        this HolderLookup.RegistryLookup<T> lookup,
+        FeatureFlagSet enabledFeatures)
+        where T : class =>
+        ((HolderLookup.RegistryLookup<T>)lookup).FilterFeatures(enabledFeatures);
 
     public static IEnumerable<IResourceKey> ListRegistryKeys(this HolderLookup.Provider provider) =>
         ((HolderLookup.Provider)provider).ListRegistryKeys();

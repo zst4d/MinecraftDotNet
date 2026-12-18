@@ -39,13 +39,26 @@ public class MappedRegistry<T> : WritableRegistry<T>
     private Lifecycle _registryLifecycle;
     private bool _frozen;
     private bool _tagsBound;
+    private Dictionary<T, Holder<T>.Reference>? _unregisteredIntrusiveHolders;
 
     public MappedRegistry(ResourceKey<Registry<T>> key, Lifecycle lifecycle)
+        : this(key, lifecycle, false)
+    {
+    }
+
+    public MappedRegistry(
+        ResourceKey<Registry<T>> key,
+        Lifecycle lifecycle,
+        bool intrusiveHolders)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(lifecycle);
         _key = key;
         _registryLifecycle = lifecycle;
+        if (intrusiveHolders)
+        {
+            _unregisteredIntrusiveHolders = new(ReferenceEqualityComparer.Instance);
+        }
     }
 
     public virtual ResourceKey<Registry<T>> Key() => _key;
@@ -86,9 +99,25 @@ public class MappedRegistry<T> : WritableRegistry<T>
             throw new InvalidOperationException("Adding duplicate value '" + value + "' to registry");
         }
 
-        Holder<T>.Reference holder = _byKey.TryGetValue(key, out Holder<T>.Reference? existing)
-            ? existing
-            : Holder<T>.Reference.CreateStandAlone(this, key);
+        Holder<T>.Reference holder;
+        if (_unregisteredIntrusiveHolders is not null)
+        {
+            if (!_unregisteredIntrusiveHolders.Remove(value, out Holder<T>.Reference? intrusiveHolder))
+            {
+                throw new InvalidOperationException(
+                    "Missing intrusive holder for " + key + ":" + value);
+            }
+
+            holder = intrusiveHolder;
+            holder.BindKey(key);
+        }
+        else
+        {
+            holder = _byKey.TryGetValue(key, out Holder<T>.Reference? existing)
+                ? existing
+                : Holder<T>.Reference.CreateStandAlone(this, key);
+        }
+
         _byKey[key] = holder;
         _byLocation.Add(key.Identifier, holder);
         _byValue.Add(value, holder);
@@ -286,8 +315,31 @@ public class MappedRegistry<T> : WritableRegistry<T>
         }
 
         ValidateWrite(key);
+        if (_unregisteredIntrusiveHolders is not null)
+        {
+            throw new InvalidOperationException("This registry can't create new holders without value");
+        }
+
         var holder = Holder<T>.Reference.CreateStandAlone(this, key);
         _byKey.Add(key, holder);
+        return holder;
+    }
+
+    public Holder<T>.Reference CreateIntrusiveHolder(T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (_unregisteredIntrusiveHolders is null)
+        {
+            throw new InvalidOperationException("This registry can't create intrusive holders");
+        }
+
+        ValidateWrite();
+        if (!_unregisteredIntrusiveHolders.TryGetValue(value, out Holder<T>.Reference? holder))
+        {
+            holder = Holder<T>.Reference.CreateIntrusive(this, value);
+            _unregisteredIntrusiveHolders.Add(value, holder);
+        }
+
         return holder;
     }
 
@@ -326,6 +378,18 @@ public class MappedRegistry<T> : WritableRegistry<T>
         {
             throw new InvalidOperationException(
                 "Unbound values in registry " + _key + ": " + JoinIdentifiers(unboundEntries));
+        }
+
+        if (_unregisteredIntrusiveHolders is not null)
+        {
+            if (_unregisteredIntrusiveHolders.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    "Some intrusive holders were not registered: [" +
+                    string.Join(", ", _unregisteredIntrusiveHolders.Values) + "]");
+            }
+
+            _unregisteredIntrusiveHolders = null;
         }
 
         if (_tagsBound)

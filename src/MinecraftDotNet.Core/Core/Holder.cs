@@ -121,14 +121,16 @@ public interface Holder<T>
     public class Reference : Holder<T>
     {
         private readonly HolderOwner<T> _owner;
-        private readonly ResourceKey<T>? _key;
+        private readonly bool _intrusive;
+        private ResourceKey<T>? _key;
         private T? _value;
         private HashSet<TagKey<T>>? _tags;
 
-        internal Reference(HolderOwner<T> owner, ResourceKey<T>? key, T? value)
+        internal Reference(HolderOwner<T> owner, ResourceKey<T>? key, T? value, bool intrusive = false)
         {
             ArgumentNullException.ThrowIfNull(owner);
             _owner = owner;
+            _intrusive = intrusive;
             _key = key;
             _value = value;
         }
@@ -140,11 +142,19 @@ public interface Holder<T>
             return new Reference(owner, key, null);
         }
 
+        /// <summary>Java <c>Holder.Reference.createIntrusive</c>.</summary>
+        public static Reference CreateIntrusive(HolderOwner<T> owner, T value)
+        {
+            ArgumentNullException.ThrowIfNull(owner);
+            ArgumentNullException.ThrowIfNull(value);
+            return new Reference(owner, null, value, intrusive: true);
+        }
+
         public ResourceKey<T> Key() =>
             _key ?? throw new InvalidOperationException(
                 "Trying to access unbound value '" + _value + "' from registry " + _owner);
 
-        public T Value() =>
+        public virtual T Value() =>
             _value ?? throw new InvalidOperationException(
                 "Trying to access unbound value '" + _key + "' from registry " + _owner);
 
@@ -190,9 +200,27 @@ public interface Holder<T>
 
         public bool IsBound() => _key is not null && _value is not null;
 
-        internal void BindValue(T value)
+        internal void BindKey(ResourceKey<T> key)
+        {
+            ArgumentNullException.ThrowIfNull(key);
+            if (_key is not null && !ReferenceEquals(_key, key))
+            {
+                throw new InvalidOperationException(
+                    "Can't change holder key: existing=" + _key + ", new=" + key);
+            }
+
+            _key = key;
+        }
+
+        protected internal virtual void BindValue(T value)
         {
             ArgumentNullException.ThrowIfNull(value);
+            if (_intrusive && !ReferenceEquals(_value, value))
+            {
+                throw new InvalidOperationException(
+                    "Can't change holder " + _key + " value: existing=" + _value + ", new=" + value);
+            }
+
             _value = value;
         }
 
@@ -208,7 +236,8 @@ public interface Holder<T>
         public IEnumerable<TagKey<T>> Tags() => BoundTags();
 
         public override string ToString() =>
-            "Reference{" + _key + "=" + (_value?.ToString() ?? "null") + "}";
+            "Reference{" + (_key?.ToString() ?? "null") + "=" +
+            (_value?.ToString() ?? "null") + "}";
     }
 }
 

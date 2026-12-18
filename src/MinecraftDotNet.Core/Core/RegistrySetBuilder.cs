@@ -8,8 +8,8 @@ namespace MinecraftDotNet.Core;
 /// <summary>
 /// Builds a registry provider from bootstrap callbacks. Partial port of the
 /// Java 26.3 <c>net.minecraft.core.RegistrySetBuilder</c>.
-/// Ported: adding single- and multi-registry bootstraps and building a provider
-/// from a bootstrap context. Not ported: patch building.
+/// Ported: adding single- and multi-registry bootstraps, building a provider
+/// from a bootstrap context and building registry patches.
 /// </summary>
 public class RegistrySetBuilder
 {
@@ -49,6 +49,77 @@ public class RegistrySetBuilder
         return BuildProviderWithContext(context, bootstrappedRegistries);
     }
 
+    public PatchedRegistries BuildPatch(
+        HolderLookup.Provider context,
+        HolderLookup.Provider fallbackProvider,
+        Cloner.Factory clonerFactory)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(fallbackProvider);
+        ArgumentNullException.ThrowIfNull(clonerFactory);
+        List<IResourceKey> missingFromPatch =
+            FindRegistriesMissingFromPatch(context, fallbackProvider, _entries);
+        var expandedEntries = new List<IRegistryStub>(_entries.Count + missingFromPatch.Count);
+        expandedEntries.AddRange(_entries);
+        foreach (IResourceKey key in missingFromPatch)
+        {
+            expandedEntries.Add(new PlaceholderRegistryStub(key, clonerFactory));
+        }
+
+        BuildState state = BuildState.CreateAndApply(context, expandedEntries);
+        var bootstrappedRegistries = new List<HolderLookup.IRegistryLookup>(state.BootstrappedRegistries.Count);
+        foreach (IBootstrappedRegistryState newRegistry in state.BootstrappedRegistries.Values)
+        {
+            newRegistry.BindHolders();
+            newRegistry.ValidatePatchHolders(state.AddError, fallbackProvider);
+            newRegistry.Freeze();
+            bootstrappedRegistries.Add(newRegistry.RegistryLookup);
+        }
+
+        HolderLookup.Provider patchOnlyRegistries = BuildProviderWithContext(context, bootstrappedRegistries);
+        state.ThrowOnError();
+        HolderLookup.Provider fullPatchedRegistries = EmptyTagLookupWrapper.Wrap(
+            PatchedRegistry.ApplyPatches(
+                context,
+                fallbackProvider,
+                patchOnlyRegistries,
+                clonerFactory,
+                new RegistryKeySet(state.BootstrappedDeclarations)));
+        return new PatchedRegistries(fullPatchedRegistries, patchOnlyRegistries);
+    }
+
+    private static List<IResourceKey> FindRegistriesMissingFromPatch(
+        HolderLookup.Provider contextRegistries,
+        HolderLookup.Provider baseRegistries,
+        List<IRegistryStub> entries)
+    {
+        var existingIdentifiers = new HashSet<Identifier>();
+        foreach (IRegistryStub entry in entries)
+        {
+            foreach (RegistryDeclaration declaration in entry.RequiredRegistries())
+            {
+                existingIdentifiers.Add(declaration.Key.Identifier);
+            }
+        }
+
+        foreach (IResourceKey key in contextRegistries.ListRegistryKeys())
+        {
+            existingIdentifiers.Add(key.Identifier);
+        }
+
+        var missing = new List<IResourceKey>();
+        var seen = new HashSet<Identifier>();
+        foreach (IResourceKey key in baseRegistries.ListRegistryKeys())
+        {
+            if (!existingIdentifiers.Contains(key.Identifier) && seen.Add(key.Identifier))
+            {
+                missing.Add(key);
+            }
+        }
+
+        return missing;
+    }
+
     private static HolderLookup.Provider BuildProviderWithContext(
         HolderLookup.Provider context,
         IEnumerable<HolderLookup.IRegistryLookup> newRegistries)
@@ -75,6 +146,18 @@ public class RegistrySetBuilder
     {
         private readonly Dictionary<Identifier, RegistryDeclaration> _entries = new();
 
+        public RegistryKeySet()
+        {
+        }
+
+        internal RegistryKeySet(IEnumerable<RegistryDeclaration> declarations)
+        {
+            foreach (RegistryDeclaration declaration in declarations)
+            {
+                _entries.Add(declaration.Key.Identifier, declaration);
+            }
+        }
+
         public RegistryKeySet Add<T>(ResourceKey<Registry<T>> key)
             where T : class
         {
@@ -95,11 +178,22 @@ public class RegistrySetBuilder
 
     internal sealed record RegistryDeclaration(
         IResourceKey Key,
-        Func<IBootstrappedRegistryState> CreateState);
+        Func<IBootstrappedRegistryState> CreateState,
+        Func<HolderLookup.Provider, HolderLookup.Provider, Cloner.Factory, Func<HolderLookup.Provider>, HolderLookup.IRegistryLookup> CreatePatched);
 
     private static RegistryDeclaration CreateDeclaration<T>(ResourceKey<Registry<T>> key)
         where T : class =>
-        new(key, () => BootstrappedRegistryState<T>.Create(key, Lifecycle.Stable));
+        new(
+            key,
+            () => BootstrappedRegistryState<T>.Create(key, Lifecycle.Stable),
+            (baseProvider, patchProvider, clonerFactory, clonedRegistriesProvider) =>
+                PatchedRegistry<T>.CreateLazyFullPatchedRegistries(
+                    key,
+                    clonerFactory.GetCloner(key)
+                        ?? throw new InvalidOperationException("No cloner for " + key.Identifier),
+                    baseProvider,
+                    patchProvider,
+                    clonedRegistriesProvider));
 
     private sealed class SingleRegistryStub<T>(
         ResourceKey<Registry<T>> key,
@@ -125,6 +219,50 @@ public class RegistrySetBuilder
         public void Apply(BuildState state) => bootstrap.Run(state);
     }
 
+    private sealed class PlaceholderRegistryStub(
+        IResourceKey key,
+        Cloner.Factory clonerFactory) : IRegistryStub
+    {
+        public IEnumerable<RegistryDeclaration> RequiredRegistries()
+        {
+            if (!clonerFactory.TryGetEntry(key, out Cloner.Factory.IClonerEntry? entry) || entry is null)
+            {
+                throw new InvalidOperationException("No cloner for " + key.Identifier);
+            }
+
+            yield return new RegistryDeclaration(
+                entry.Key,
+                () => new PlaceholderBootstrappedRegistryState(entry.CreateEmptyLookup()),
+                entry.CreatePatchedLookup);
+        }
+
+        public void Apply(BuildState state)
+        {
+        }
+    }
+
+    private sealed class PlaceholderBootstrappedRegistryState(HolderLookup.IRegistryLookup registryLookup)
+        : IBootstrappedRegistryState
+    {
+        public HolderLookup.IRegistryLookup RegistryLookup => registryLookup;
+
+        public void BindHolders()
+        {
+        }
+
+        public void Freeze()
+        {
+        }
+
+        public void ErrorOnMissingHolders(Action<Exception> addError)
+        {
+        }
+
+        public void ValidatePatchHolders(Action<Exception> addError, HolderLookup.Provider fallback)
+        {
+        }
+    }
+
     internal interface IBootstrappedRegistryState
     {
         HolderLookup.IRegistryLookup RegistryLookup { get; }
@@ -134,6 +272,8 @@ public class RegistrySetBuilder
         void Freeze();
 
         void ErrorOnMissingHolders(Action<Exception> addError);
+
+        void ValidatePatchHolders(Action<Exception> addError, HolderLookup.Provider fallback);
     }
 
     private sealed class BootstrappedRegistryState<T> : IBootstrappedRegistryState
@@ -181,6 +321,27 @@ public class RegistrySetBuilder
             }
         }
 
+        public void ValidatePatchHolders(Action<Exception> addError, HolderLookup.Provider fallback)
+        {
+            HolderLookup.RegistryLookup<T> baseRegistry = fallback.LookupOrThrow(_registry.Key());
+            _registry.RemoveIf(element =>
+            {
+                if (element.IsBound())
+                {
+                    return false;
+                }
+
+                if (baseRegistry.Get(element.Key()) is null)
+                {
+                    addError(new InvalidOperationException(
+                        "Value " + element.Key().Identifier +
+                        " referenced by patched element is not present in base"));
+                }
+
+                return true;
+            });
+        }
+
         private sealed class Context(
             BootstrappedRegistryState<T> owner,
             BuildState state) : BootstrapContext<T>
@@ -214,6 +375,7 @@ public class RegistrySetBuilder
         HolderLookup.Provider contextRegistries,
         HolderLookup.Provider allRegistries,
         Dictionary<Identifier, IBootstrappedRegistryState> bootstrappedRegistries,
+        IReadOnlyList<RegistryDeclaration> bootstrappedDeclarations,
         List<Exception> errors) : MultiRegistryBootstrap.BootstrapGetter
     {
         public HolderLookup.Provider ContextRegistries => contextRegistries;
@@ -221,6 +383,8 @@ public class RegistrySetBuilder
         public HolderLookup.Provider AllRegistries => allRegistries;
 
         public Dictionary<Identifier, IBootstrappedRegistryState> BootstrappedRegistries => bootstrappedRegistries;
+
+        public IReadOnlyList<RegistryDeclaration> BootstrappedDeclarations => bootstrappedDeclarations;
 
         public static BuildState CreateAndApply(
             HolderLookup.Provider context,
@@ -242,6 +406,7 @@ public class RegistrySetBuilder
             var errors = new List<Exception>();
             var allRegistries = new Dictionary<Identifier, HolderLookup.IRegistryLookup>();
             var bootstrappedRegistries = new Dictionary<Identifier, IBootstrappedRegistryState>();
+            var bootstrappedDeclarations = new List<RegistryDeclaration>();
             foreach (HolderLookup.IRegistryLookup contextRegistry in context.ListRegistries())
             {
                 AddUniqueRegistry(
@@ -255,6 +420,7 @@ public class RegistrySetBuilder
                 IBootstrappedRegistryState newRegistryEntry = declaration.CreateState();
                 HolderLookup.IRegistryLookup newRegistry = newRegistryEntry.RegistryLookup;
                 bootstrappedRegistries.Add(newRegistry.RegistryKey.Identifier, newRegistryEntry);
+                bootstrappedDeclarations.Add(declaration);
                 AddUniqueRegistry(allRegistries, newRegistry.RegistryKey, newRegistry);
             }
 
@@ -262,6 +428,7 @@ public class RegistrySetBuilder
                 context,
                 HolderLookup.CreateProvider(allRegistries.Values),
                 bootstrappedRegistries,
+                bootstrappedDeclarations,
                 errors);
         }
 
@@ -321,4 +488,6 @@ public class RegistrySetBuilder
         BootstrapContext<T> MultiRegistryBootstrap.BootstrapGetter.Get<T>(ResourceKey<Registry<T>> key) =>
             CreateBootstrap(key);
     }
+
+    public sealed record PatchedRegistries(HolderLookup.Provider Full, HolderLookup.Provider Patches);
 }
