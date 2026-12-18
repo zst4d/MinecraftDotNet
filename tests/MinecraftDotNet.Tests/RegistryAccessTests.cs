@@ -95,6 +95,37 @@ public class RegistryAccessTests
     }
 
     [Fact]
+    public void ConcurrentHolderGetter_does_not_cache_failed_lookups()
+    {
+        var registry = NewRegistry(FirstRegistryKey);
+        ResourceKey<TestValue> alphaKey = Key(FirstRegistryKey, "alpha");
+        Holder<TestValue>.Reference alpha =
+            registry.Register(alphaKey, new TestValue("alpha"));
+        TagKey<TestValue> tag = Tag(FirstRegistryKey, "retry_tag");
+        HolderSet<TestValue>.Named named = registry.CreateRegistrationLookup().GetOrThrow(tag);
+        var counting = new CountingGetter();
+        counting.Set(alphaKey, alpha);
+        counting.Set(tag, named);
+        counting.ElementFailuresRemaining = 1;
+        counting.TagFailuresRemaining = 1;
+        var getter = new ConcurrentHolderGetter<TestValue>(new object(), counting);
+
+        Assert.Equal(
+            "lookup failed",
+            Assert.Throws<InvalidOperationException>(() => getter.Get(alphaKey)).Message);
+        Assert.Same(alpha, getter.Get(alphaKey));
+        Assert.Same(alpha, getter.Get(alphaKey));
+        Assert.Equal(2, counting.ElementCalls);
+
+        Assert.Equal(
+            "lookup failed",
+            Assert.Throws<InvalidOperationException>(() => getter.Get(tag)).Message);
+        Assert.Same(named, getter.Get(tag));
+        Assert.Same(named, getter.Get(tag));
+        Assert.Equal(2, counting.TagCalls);
+    }
+
+    [Fact]
     public void ConcurrentHolderGetter_rejects_null_arguments()
     {
         var registry = NewRegistry(FirstRegistryKey);
@@ -399,6 +430,8 @@ public class RegistryAccessTests
 
         public int ElementCalls;
         public int TagCalls;
+        public int ElementFailuresRemaining;
+        public int TagFailuresRemaining;
         public Func<HolderOwner<TestValue>, bool> CanSerializeHandler = _ => false;
         public HolderOwner<TestValue>? LastCanSerializeOwner { get; private set; }
 
@@ -411,12 +444,22 @@ public class RegistryAccessTests
         public Holder<TestValue>.Reference? Get(ResourceKey<TestValue> id)
         {
             Interlocked.Increment(ref ElementCalls);
+            if (Interlocked.Decrement(ref ElementFailuresRemaining) >= 0)
+            {
+                throw new InvalidOperationException("lookup failed");
+            }
+
             return _elements.GetValueOrDefault(id);
         }
 
         public HolderSet<TestValue>.Named? Get(TagKey<TestValue> id)
         {
             Interlocked.Increment(ref TagCalls);
+            if (Interlocked.Decrement(ref TagFailuresRemaining) >= 0)
+            {
+                throw new InvalidOperationException("lookup failed");
+            }
+
             return _tags.GetValueOrDefault(id);
         }
 

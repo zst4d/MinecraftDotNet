@@ -15,7 +15,8 @@ namespace MinecraftDotNet.Core;
 /// </remarks>
 public interface RegistryAccess : HolderLookup.Provider
 {
-    public static Frozen Empty => RegistryAccessFactory.Empty;
+    public static Frozen Empty { get; } =
+        new ImmutableRegistryAccess(Array.Empty<RegistryEntry>()).Freeze();
 
     new Registry<T>? Lookup<T>(ResourceKey<Registry<T>> registryKey)
         where T : class;
@@ -66,8 +67,11 @@ public interface RegistryAccess : HolderLookup.Provider
     /// <see cref="IRegistry"/>.
     /// </summary>
     public static Frozen FromRegistryOfRegistries<TRegistry>(Registry<TRegistry> registries)
-        where TRegistry : class, IRegistry =>
-        RegistryAccessFactory.FromRegistryOfRegistries(registries);
+        where TRegistry : class, IRegistry
+    {
+        ArgumentNullException.ThrowIfNull(registries);
+        return new RegistryOfRegistriesAccess<TRegistry>(registries);
+    }
 
     /// <summary>Java <c>RegistryAccess.Frozen</c>.</summary>
     public interface Frozen : RegistryAccess
@@ -87,6 +91,12 @@ public interface RegistryAccess : HolderLookup.Provider
     public class ImmutableRegistryAccess : RegistryAccess
     {
         private readonly Dictionary<Identifier, RegistryEntry> _entries;
+
+        internal ImmutableRegistryAccess(Dictionary<Identifier, RegistryEntry> entries)
+        {
+            ArgumentNullException.ThrowIfNull(entries);
+            _entries = entries;
+        }
 
         public ImmutableRegistryAccess(IEnumerable<IRegistry> registries)
         {
@@ -159,49 +169,32 @@ public interface RegistryAccess : HolderLookup.Provider
         public IEnumerable<IResourceKey> ListRegistryKeys() =>
             _entries.Values.Select(static entry => entry.Key);
 
-        public RegistryAccess.Frozen Freeze() =>
-            new FrozenAccess(_entries.Values.Select(
-                static entry => new RegistryEntry(entry.Key, entry.Value.Freeze())));
+        public RegistryAccess.Frozen Freeze()
+        {
+            var frozenEntries = new Dictionary<Identifier, RegistryEntry>(_entries.Count);
+            foreach (RegistryEntry entry in _entries.Values)
+            {
+                frozenEntries.Add(
+                    entry.Key.Identifier,
+                    new RegistryEntry(entry.Key, entry.Value.Freeze()));
+            }
 
-        private sealed class FrozenAccess(IEnumerable<RegistryEntry> entries)
+            return new FrozenAccess(frozenEntries);
+        }
+
+        private sealed class FrozenAccess(Dictionary<Identifier, RegistryEntry> entries)
             : ImmutableRegistryAccess(entries), RegistryAccess.Frozen;
-    }
-}
-
-/// <summary>
-/// Adapters for Java's <see cref="RegistryAccess"/> default methods.
-/// </summary>
-public static class RegistryAccessExtensions
-{
-    public static Registry<T> LookupOrThrow<T>(
-        this RegistryAccess access,
-        ResourceKey<Registry<T>> registryKey)
-        where T : class =>
-        ((RegistryAccess)access).LookupOrThrow(registryKey);
-}
-
-internal static class RegistryAccessFactory
-{
-    internal static readonly RegistryAccess.Frozen Empty =
-        new RegistryAccess.ImmutableRegistryAccess(Array.Empty<RegistryAccess.RegistryEntry>()).Freeze();
-
-    internal static RegistryAccess.Frozen FromRegistryOfRegistries<TRegistry>(
-        Registry<TRegistry> registries)
-        where TRegistry : class, IRegistry
-    {
-        ArgumentNullException.ThrowIfNull(registries);
-        return new RegistryOfRegistriesAccess<TRegistry>(registries);
     }
 
     private sealed class RegistryOfRegistriesAccess<TRegistry>(Registry<TRegistry> registries)
-        : RegistryAccess.Frozen
+        : Frozen
         where TRegistry : class, IRegistry
     {
-        public IEnumerable<RegistryAccess.RegistryEntry> Registries()
+        public IEnumerable<RegistryEntry> Registries()
         {
             foreach (KeyValuePair<ResourceKey<TRegistry>, TRegistry> pair in registries.EntrySet())
             {
-                yield return new RegistryAccess.RegistryEntry(pair.Key, pair.Value);
+                yield return new RegistryEntry(pair.Key, pair.Value);
             }
         }
 
@@ -215,4 +208,16 @@ internal static class RegistryAccessFactory
 
         public RegistryAccess.Frozen Freeze() => this;
     }
+}
+
+/// <summary>
+/// Adapters for Java's <see cref="RegistryAccess"/> default methods.
+/// </summary>
+public static class RegistryAccessExtensions
+{
+    public static Registry<T> LookupOrThrow<T>(
+        this RegistryAccess access,
+        ResourceKey<Registry<T>> registryKey)
+        where T : class =>
+        ((RegistryAccess)access).LookupOrThrow(registryKey);
 }

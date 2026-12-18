@@ -35,7 +35,8 @@ public class LayeredRegistryAccess<T>
             ArgumentNullException.ThrowIfNull(value);
         }
 
-        _composite = new RegistryAccess.ImmutableRegistryAccess(CollectRegistries(_values)).Freeze();
+        _composite = new RegistryAccess.ImmutableRegistryAccess(
+            CollectRegistries(_values, 0, _values.Count)).Freeze();
     }
 
     private static IReadOnlyList<RegistryAccess.Frozen> CreateEmptyLayers(IReadOnlyList<T> keys)
@@ -77,16 +78,9 @@ public class LayeredRegistryAccess<T>
         return GetCompositeAccessForLayers(index, _values.Count);
     }
 
-    private RegistryAccess.Frozen GetCompositeAccessForLayers(int from, int to)
-    {
-        var layers = new List<RegistryAccess>(to - from);
-        for (int i = from; i < to; i++)
-        {
-            layers.Add(_values[i]);
-        }
-
-        return new RegistryAccess.ImmutableRegistryAccess(CollectRegistries(layers)).Freeze();
-    }
+    private RegistryAccess.Frozen GetCompositeAccessForLayers(int from, int to) =>
+        new RegistryAccess.ImmutableRegistryAccess(
+            CollectRegistries(_values, from, to)).Freeze();
 
     public LayeredRegistryAccess<T> ReplaceFrom(
         T fromLayer,
@@ -121,13 +115,15 @@ public class LayeredRegistryAccess<T>
 
     public RegistryAccess.Frozen CompositeAccess() => _composite;
 
-    private static List<RegistryAccess.RegistryEntry> CollectRegistries(
-        IEnumerable<RegistryAccess> registries)
+    private static Dictionary<Identifier, RegistryAccess.RegistryEntry> CollectRegistries(
+        IReadOnlyList<RegistryAccess.Frozen> registries,
+        int from,
+        int to)
     {
         var result = new Dictionary<Identifier, RegistryAccess.RegistryEntry>();
-        foreach (RegistryAccess access in registries)
+        for (int i = from; i < to; i++)
         {
-            foreach (RegistryAccess.RegistryEntry entry in access.Registries())
+            foreach (RegistryAccess.RegistryEntry entry in registries[i].Registries())
             {
                 if (!result.TryAdd(entry.Key.Identifier, entry))
                 {
@@ -136,6 +132,6 @@ public class LayeredRegistryAccess<T>
             }
         }
 
-        return result.Values.ToList();
+        return result;
     }
 }

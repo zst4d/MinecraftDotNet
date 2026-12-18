@@ -8,7 +8,8 @@ namespace MinecraftDotNet.Core.Registries;
 /// A holder getter that caches element and tag results behind a shared lock.
 /// Port of the Java 26.3 <c>net.minecraft.core.registries.ConcurrentHolderGetter</c>.
 /// Missing lookups are cached as <c>null</c>, matching Java's cached empty
-/// <c>Optional</c>.
+/// <c>Optional</c>. A lookup that throws is not cached and is retried on the
+/// next call, matching Java <c>ConcurrentHashMap.computeIfAbsent</c>.
 /// </summary>
 public class ConcurrentHolderGetter<T> : HolderGetter<T>
     where T : class
@@ -29,33 +30,41 @@ public class ConcurrentHolderGetter<T> : HolderGetter<T>
     public Holder<T>.Reference? Get(ResourceKey<T> elementId)
     {
         ArgumentNullException.ThrowIfNull(elementId);
-        return _elementCache
-            .GetOrAdd(
-                elementId,
-                id => new Lazy<Holder<T>.Reference?>(() =>
-                {
-                    lock (_lock)
-                    {
-                        return _original.Get(id);
-                    }
-                }))
-            .Value;
+        return GetCached(_elementCache, elementId, id => _original.Get(id));
     }
 
     public HolderSet<T>.Named? Get(TagKey<T> tagId)
     {
         ArgumentNullException.ThrowIfNull(tagId);
-        return _tagCache
-            .GetOrAdd(
-                tagId,
-                id => new Lazy<HolderSet<T>.Named?>(() =>
+        return GetCached(_tagCache, tagId, id => _original.Get(id));
+    }
+
+    private TValue? GetCached<TKey, TValue>(
+        ConcurrentDictionary<TKey, Lazy<TValue?>> cache,
+        TKey key,
+        Func<TKey, TValue?> loader)
+        where TKey : notnull
+        where TValue : class
+    {
+        Lazy<TValue?> lazy = cache.GetOrAdd(
+            key,
+            id => new Lazy<TValue?>(() =>
+            {
+                lock (_lock)
                 {
-                    lock (_lock)
-                    {
-                        return _original.Get(id);
-                    }
-                }))
-            .Value;
+                    return loader(id);
+                }
+            }));
+        try
+        {
+            return lazy.Value;
+        }
+        catch
+        {
+            ((ICollection<KeyValuePair<TKey, Lazy<TValue?>>>)cache)
+                .Remove(new KeyValuePair<TKey, Lazy<TValue?>>(key, lazy));
+            throw;
+        }
     }
 
     public bool CanSerialize(HolderOwner<T> owner)
