@@ -18,7 +18,12 @@ namespace MinecraftDotNet.Core;
 /// lookup, feature filtering, built-in registries and synchronization.
 /// Java <c>Optional</c> results map to nullable results.
 /// </remarks>
-public interface Registry<T> : IdMap<T>, Keyable, HolderLookup.RegistryLookup<T>
+public interface IRegistry : HolderLookup.IRegistryLookup
+{
+    IRegistry Freeze();
+}
+
+public interface Registry<T> : IdMap<T>, Keyable, HolderLookup.RegistryLookup<T>, IRegistry
     where T : class
 {
     /// <summary>Java <c>key()</c>: the key that names this registry.</summary>
@@ -64,7 +69,9 @@ public interface Registry<T> : IdMap<T>, Keyable, HolderLookup.RegistryLookup<T>
 
     IEnumerable<KeyValuePair<ResourceKey<T>, T>> EntrySet();
 
-    Registry<T> Freeze();
+    new Registry<T> Freeze();
+
+    IRegistry IRegistry.Freeze() => Freeze();
 
     /// <summary>Java <c>byNameCodec</c>.</summary>
     Codec<T> ByNameCodec()
