@@ -21,8 +21,8 @@ namespace MinecraftDotNet.Core;
 /// <para>
 /// As in Java 26.3, registered holders get their value when the registry is
 /// frozen. Reading a value before <see cref="Freeze"/> throws
-/// <see cref="InvalidOperationException"/>. Not ported: tag reload, data
-/// components and synchronization. See <c>docs/COMPATIBILITY.md</c>.
+/// <see cref="InvalidOperationException"/>. Not ported: data components and
+/// synchronization. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public class MappedRegistry<T> : WritableRegistry<T>
@@ -36,6 +36,7 @@ public class MappedRegistry<T> : WritableRegistry<T>
     private readonly Dictionary<T, Holder<T>.Reference> _byValue = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ResourceKey<T>, RegistrationInfo> _registrationInfos = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<TagKey<T>, HolderSet<T>.Named> _frozenTags = new();
+    private Dictionary<TagKey<T>, HolderSet<T>.Named>? _reloadedTags;
     private Lifecycle _registryLifecycle;
     private bool _frozen;
     private bool _tagsBound;
@@ -288,7 +289,7 @@ public class MappedRegistry<T> : WritableRegistry<T>
             throw new InvalidOperationException("Tags not bound, trying to access " + id);
         }
 
-        return _frozenTags.TryGetValue(id, out HolderSet<T>.Named? tag) ? tag : null;
+        return CurrentTags().TryGetValue(id, out HolderSet<T>.Named? tag) ? tag : null;
     }
 
     public IEnumerable<HolderSet<T>.Named> ListTags()
@@ -298,8 +299,11 @@ public class MappedRegistry<T> : WritableRegistry<T>
             throw new InvalidOperationException("Tags not bound");
         }
 
-        return _frozenTags.Values;
+        return CurrentTags().Values;
     }
+
+    private Dictionary<TagKey<T>, HolderSet<T>.Named> CurrentTags() =>
+        _reloadedTags ?? _frozenTags;
 
     public HolderGetter<T> CreateRegistrationLookup()
     {
@@ -351,10 +355,12 @@ public class MappedRegistry<T> : WritableRegistry<T>
             return existing;
         }
 
-        var named = new HolderSet<T>.Named(this, tag);
+        HolderSet<T>.Named named = CreateTag(tag);
         _frozenTags.Add(tag, named);
         return named;
     }
+
+    private HolderSet<T>.Named CreateTag(TagKey<T> tag) => new(this, tag);
 
     public virtual Registry<T> Freeze()
     {
@@ -421,7 +427,7 @@ public class MappedRegistry<T> : WritableRegistry<T>
             tagsForElement.Add(holder, new List<TagKey<T>>());
         }
 
-        foreach (KeyValuePair<TagKey<T>, HolderSet<T>.Named> tag in _frozenTags)
+        foreach (KeyValuePair<TagKey<T>, HolderSet<T>.Named> tag in CurrentTags())
         {
             foreach (Holder<T> value in tag.Value)
             {
@@ -451,6 +457,31 @@ public class MappedRegistry<T> : WritableRegistry<T>
     private static string JoinIdentifiers(List<Identifier> identifiers) =>
         "[" + string.Join(", ", identifiers) + "]";
 
+    public virtual Registry.PendingTags<T> PrepareTagReload(TagLoader.LoadResult<T> tags)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+        if (!_frozen)
+        {
+            throw new InvalidOperationException("Invalid method used for tag loading");
+        }
+
+        var pendingTags = new Dictionary<TagKey<T>, HolderSet<T>.Named>();
+        var pendingContents = new Dictionary<TagKey<T>, List<Holder<T>>>();
+        foreach (KeyValuePair<TagKey<T>, List<Holder<T>>> pair in tags.Tags)
+        {
+            if (!_frozenTags.TryGetValue(pair.Key, out HolderSet<T>.Named? tagToAdd))
+            {
+                tagToAdd = CreateTag(pair.Key);
+            }
+
+            pendingTags.Add(pair.Key, tagToAdd);
+            pendingContents.Add(pair.Key, new List<Holder<T>>(pair.Value));
+        }
+
+        var patchedLookup = new PendingTagLookup(this, pendingTags);
+        return new PendingTagsImpl(this, _key, pendingTags, pendingContents, patchedLookup);
+    }
+
     public IEnumerable<TOps> Keys<TOps>(DynamicOps<TOps> ops)
     {
         ArgumentNullException.ThrowIfNull(ops);
@@ -470,6 +501,47 @@ public class MappedRegistry<T> : WritableRegistry<T>
         public Holder<T>.Reference? Get(ResourceKey<T> id) => registry.GetOrCreateHolderOrThrow(id);
 
         public HolderSet<T>.Named? Get(TagKey<T> id) => registry.GetOrCreateTagForRegistration(id);
+    }
+
+    private sealed class PendingTagLookup(
+        MappedRegistry<T> registry,
+        IReadOnlyDictionary<TagKey<T>, HolderSet<T>.Named> pendingTags)
+        : HolderLookup.RegistryLookupDelegate<T>
+    {
+        public HolderLookup.RegistryLookup<T> Parent() => registry;
+
+        public HolderSet<T>.Named? Get(TagKey<T> id) =>
+            pendingTags.TryGetValue(id, out HolderSet<T>.Named? tag) ? tag : null;
+
+        public IEnumerable<HolderSet<T>.Named> ListTags() => pendingTags.Values;
+    }
+
+    private sealed class PendingTagsImpl(
+        MappedRegistry<T> registry,
+        ResourceKey<Registry<T>> key,
+        Dictionary<TagKey<T>, HolderSet<T>.Named> pendingTags,
+        Dictionary<TagKey<T>, List<Holder<T>>> pendingContents,
+        HolderLookup.RegistryLookup<T> lookup) : Registry.PendingTags<T>
+    {
+        public ResourceKey<Registry<T>> Key() => key;
+
+        public int Size() => pendingContents.Count;
+
+        public HolderLookup.RegistryLookup<T> Lookup() => lookup;
+
+        public void Apply()
+        {
+            foreach (KeyValuePair<TagKey<T>, HolderSet<T>.Named> pair in pendingTags)
+            {
+                List<Holder<T>> values = pendingContents.TryGetValue(pair.Key, out List<Holder<T>>? list)
+                    ? list
+                    : new List<Holder<T>>();
+                pair.Value.Bind(values);
+            }
+
+            registry._reloadedTags = new Dictionary<TagKey<T>, HolderSet<T>.Named>(pendingTags);
+            registry.RefreshTagsInHolders();
+        }
     }
 }
 

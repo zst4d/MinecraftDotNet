@@ -7,6 +7,28 @@ using MinecraftDotNet.Util;
 namespace MinecraftDotNet.Core;
 
 /// <summary>
+/// Static nested contracts for <see cref="Registry{T}"/>.
+/// </summary>
+public static class Registry
+{
+    /// <summary>
+    /// Java <c>Registry.PendingTags&lt;T&gt;</c>: tags prepared for a reload
+    /// that become active when <see cref="Apply"/> runs.
+    /// </summary>
+    public interface PendingTags<T>
+        where T : class
+    {
+        ResourceKey<Registry<T>> Key();
+
+        int Size();
+
+        HolderLookup.RegistryLookup<T> Lookup();
+
+        void Apply();
+    }
+}
+
+/// <summary>
 /// A named collection of values with numeric ids and resource keys.
 /// Partial port of the Java 26.3 <c>net.minecraft.core.Registry</c>.
 /// </summary>
@@ -14,8 +36,8 @@ namespace MinecraftDotNet.Core;
 /// Ported: id map, registry lookups, resource keys, holders, key and entry
 /// views, lifecycle, freezing, registration info, random lookup, keys for
 /// <c>Keyable</c>, <c>byNameCodec</c> and <c>holderByNameCodec</c>.
-/// Not ported: tag reload, data components, sample component lookup, built-in
-/// registries and synchronization.
+/// Ported: tag reload preparation. Not ported: data components, sample
+/// component lookup, built-in registries and synchronization.
 /// Java <c>Optional</c> results map to nullable results.
 /// </remarks>
 public interface IRegistry : HolderLookup.IRegistryLookup
@@ -72,6 +94,8 @@ public interface Registry<T> : IdMap<T>, Keyable, HolderLookup.RegistryLookup<T>
     new Registry<T> Freeze();
 
     IRegistry IRegistry.Freeze() => Freeze();
+
+    Registry.PendingTags<T> PrepareTagReload(TagLoader.LoadResult<T> tags);
 
     /// <summary>Java <c>byNameCodec</c>.</summary>
     Codec<T> ByNameCodec()

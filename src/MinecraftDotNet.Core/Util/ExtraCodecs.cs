@@ -1,3 +1,4 @@
+using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
 
 namespace MinecraftDotNet.Util;
@@ -11,6 +12,21 @@ namespace MinecraftDotNet.Util;
 /// </summary>
 public static class ExtraCodecs
 {
+    /// <summary>Java <c>ExtraCodecs.TagOrElementLocation</c>.</summary>
+    public sealed record TagOrElementLocation(Identifier id, bool tag)
+    {
+        public string DecoratedId() => tag ? "#" + id : id.ToString();
+
+        public override string ToString() => DecoratedId();
+    }
+
+    /// <summary>Java <c>ExtraCodecs.TAG_OR_ELEMENT_ID</c>.</summary>
+    public static readonly Codec<TagOrElementLocation> TagOrElementId = Codec.String.ComapFlatMap(
+        name => name.StartsWith("#", StringComparison.Ordinal)
+            ? Identifier.Read(name[1..]).Map(id => new TagOrElementLocation(id, true))
+            : Identifier.Read(name).Map(id => new TagOrElementLocation(id, false)),
+        location => location.DecoratedId());
+
     /// <summary>
     /// A codec that maps values to and from integer ids.
     /// Encoding an id equal to <paramref name="unknownId"/> fails with

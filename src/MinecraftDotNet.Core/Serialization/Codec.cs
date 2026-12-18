@@ -138,6 +138,17 @@ public static class Codec
         new OptionalFieldCodec<T>(name, elementCodec, lenient);
 
     /// <summary>
+    /// Java DFU <c>Codec.either</c>: decode with the left codec, then the right
+    /// codec; encode according to the value branch.
+    /// </summary>
+    public static Codec<Either<L, R>> Either<L, R>(Codec<L> left, Codec<R> right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return new EitherCodec<L, R>(left, right);
+    }
+
+    /// <summary>
     /// Codec for a value named by a string, using the two directions of a string
     /// mapping. Port of the DataFixerUpper <c>Codec.stringResolver</c>.
     /// </summary>

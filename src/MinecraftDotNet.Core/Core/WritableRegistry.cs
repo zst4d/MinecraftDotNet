@@ -5,7 +5,7 @@ namespace MinecraftDotNet.Core;
 
 /// <summary>
 /// A registry that can be filled before it is frozen. Partial port of the Java
-/// 26.3 <c>net.minecraft.core.WritableRegistry</c>. Tag reload is not ported.
+/// 26.3 <c>net.minecraft.core.WritableRegistry</c>.
 /// </summary>
 public interface WritableRegistry<T> : Registry<T>
     where T : class
