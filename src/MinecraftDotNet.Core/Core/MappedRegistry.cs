@@ -1,4 +1,5 @@
 using System.Collections;
+using MinecraftDotNet.Core.Component;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Tags;
@@ -41,6 +42,7 @@ public class MappedRegistry<T> : WritableRegistry<T>
     private bool _frozen;
     private bool _tagsBound;
     private Dictionary<T, Holder<T>.Reference>? _unregisteredIntrusiveHolders;
+    private DataComponentLookup<T>? _componentLookup;
 
     public MappedRegistry(ResourceKey<Registry<T>> key, Lifecycle lifecycle)
         : this(key, lifecycle, false)
@@ -311,6 +313,9 @@ public class MappedRegistry<T> : WritableRegistry<T>
         return new RegistrationLookup(this);
     }
 
+    public virtual DataComponentLookup<T> ComponentLookup() =>
+        _componentLookup ?? throw new InvalidOperationException("Registry not frozen yet");
+
     private Holder<T>.Reference GetOrCreateHolderOrThrow(ResourceKey<T> key)
     {
         if (_byKey.TryGetValue(key, out Holder<T>.Reference? existing))
@@ -414,6 +419,7 @@ public class MappedRegistry<T> : WritableRegistry<T>
                 "Unbound tags in registry " + _key + ": " + JoinIdentifiers(unboundTags));
         }
 
+        _componentLookup = new DataComponentLookup<T>(_byId);
         _tagsBound = true;
         RefreshTagsInHolders();
         return this;

@@ -128,6 +128,28 @@ public static class Codec
 
     public static readonly Codec<string> String = new StringCodec();
 
+    /// <summary>
+    /// Java DFU <c>Codec.lazyInitialized</c>: defers creating the delegate codec
+    /// until first use and caches it.
+    /// </summary>
+    public static Codec<T> LazyInitialized<T>(Func<Codec<T>> supplier)
+    {
+        ArgumentNullException.ThrowIfNull(supplier);
+        return new LazyInitializedCodec<T>(supplier);
+    }
+
+    /// <summary>
+    /// Java DFU <c>Codec.dispatchedMap</c>: a map whose keys select the value
+    /// codec for each entry.
+    /// </summary>
+    public static Codec<Dictionary<K, V>> DispatchedMap<K, V>(Codec<K> keyCodec, Func<K, Codec<V>> valueCodec)
+        where K : notnull
+    {
+        ArgumentNullException.ThrowIfNull(keyCodec);
+        ArgumentNullException.ThrowIfNull(valueCodec);
+        return new DispatchedMapCodec<K, V>(keyCodec, valueCodec);
+    }
+
     public static Codec<List<T>> List<T>(Codec<T> elementCodec) =>
         new ListCodec<T>(elementCodec, 0, int.MaxValue);
 

@@ -21,6 +21,31 @@ public abstract class MapCodec<T>
 
     /// <summary>Wraps this map codec as a codec that reads and writes a whole map (compound).</summary>
     public virtual Codec<T> Codec() => new MapCodecCodec<T>(this);
+
+    /// <summary>
+    /// Java DFU <c>MapCodec.unitCodec</c>: a codec that decodes an empty map
+    /// (or list for ops that compress maps) to a constant value and encodes
+    /// the constant as an empty map.
+    /// </summary>
+    public static Codec<T> UnitCodec(T value) => new UnitMapCodec<T>(value);
+}
+
+internal sealed class UnitMapCodec<T> : Codec<T>
+{
+    private readonly T _value;
+
+    public UnitMapCodec(T value) => _value = value;
+
+    public override DataResult<Pair<T, TOps>> Decode<TOps>(DynamicOps<TOps> ops, TOps input)
+    {
+        DataResult<TOps> checkedInput = ops.CompressMaps()
+            ? ops.GetList(input).Map(_ => input)
+            : ops.GetMap(input).Map(_ => input);
+        return checkedInput.Map(validInput => Pair<T, TOps>.Of(_value, validInput));
+    }
+
+    public override DataResult<TOps> Encode<TOps>(T input, DynamicOps<TOps> ops, TOps prefix) =>
+        ops.MergeToMap(prefix, MapLike<TOps>.Empty());
 }
 
 internal sealed class FieldCodec<T> : MapCodec<T>

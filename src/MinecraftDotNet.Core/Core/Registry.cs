@@ -1,3 +1,4 @@
+using MinecraftDotNet.Core.Component;
 using MinecraftDotNet.Core.Registries;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
@@ -36,8 +37,8 @@ public static class Registry
 /// Ported: id map, registry lookups, resource keys, holders, key and entry
 /// views, lifecycle, freezing, registration info, random lookup, keys for
 /// <c>Keyable</c>, <c>byNameCodec</c> and <c>holderByNameCodec</c>.
-/// Ported: tag reload preparation. Not ported: data components, sample
-/// component lookup, built-in registries and synchronization.
+/// Ported: tag reload preparation and component lookup. Not ported:
+/// built-in registries and synchronization.
 /// Java <c>Optional</c> results map to nullable results.
 /// </remarks>
 public interface IRegistry : HolderLookup.IRegistryLookup
@@ -96,6 +97,8 @@ public interface Registry<T> : IdMap<T>, Keyable, HolderLookup.RegistryLookup<T>
     IRegistry IRegistry.Freeze() => Freeze();
 
     Registry.PendingTags<T> PrepareTagReload(TagLoader.LoadResult<T> tags);
+
+    DataComponentLookup<T> ComponentLookup();
 
     /// <summary>Java <c>byNameCodec</c>.</summary>
     Codec<T> ByNameCodec()
@@ -159,4 +162,8 @@ public static class RegistryExtensions
     public static IEnumerable<T> Stream<T>(this Registry<T> registry)
         where T : class =>
         ((Registry<T>)registry).Stream();
+
+    public static DataComponentLookup<T> ComponentLookup<T>(this Registry<T> registry)
+        where T : class =>
+        ((Registry<T>)registry).ComponentLookup();
 }

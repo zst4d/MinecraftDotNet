@@ -1,4 +1,5 @@
 using MinecraftDotNet.Core;
+using MinecraftDotNet.Core.Component;
 using MinecraftDotNet.Resources;
 
 namespace MinecraftDotNet.Core.Registries;
@@ -16,6 +17,9 @@ public static class Registries
 
     public static readonly ResourceKey<Registry<Identifier>> CustomStat =
         CreateRegistryKey<Identifier>("custom_stat");
+
+    public static readonly ResourceKey<Registry<DataComponentType>> DataComponentType =
+        CreateRegistryKey<DataComponentType>("data_component_type");
 
     private static ResourceKey<Registry<T>> CreateRegistryKey<T>(string name)
         where T : class =>

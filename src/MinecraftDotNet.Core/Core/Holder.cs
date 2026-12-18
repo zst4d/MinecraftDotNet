@@ -1,4 +1,6 @@
+using MinecraftDotNet.Core.Component;
 using MinecraftDotNet.Resources;
+using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Tags;
 
 namespace MinecraftDotNet.Core;
@@ -17,11 +19,10 @@ public enum HolderKind
 /// <remarks>
 /// Ported: <see cref="Holder{T}"/>, <see cref="Holder{T}.Direct"/>,
 /// <see cref="Holder{T}.Reference"/>, reference identity, bound state, tag
-/// membership, key/predicate checks and registry ownership checks.
-/// Not ported: data components and <c>unwrap()</c> (<c>Either</c>);
-/// <see cref="UnwrapKey"/> returns the nullable key instead.
+/// membership, key/predicate checks, registry ownership checks, data
+/// components and <c>unwrap()</c>.
 /// </remarks>
-public interface Holder<T>
+public interface Holder<T> : DataComponentHolder
     where T : class
 {
     T Value();
@@ -43,6 +44,13 @@ public interface Holder<T>
     /// <summary>Java <c>unwrapKey()</c>: the key, or <c>null</c> for a direct holder.</summary>
     ResourceKey<T>? UnwrapKey();
 
+    /// <summary>Java <c>unwrap()</c>: left for a reference key, right for a direct value.</summary>
+    Either<ResourceKey<T>, T> Unwrap();
+
+    bool AreComponentsBound();
+
+    new DataComponentMap Components();
+
     HolderKind Kind();
 
     bool CanSerializeIn(HolderOwner<T> registry);
@@ -55,14 +63,25 @@ public interface Holder<T>
     public sealed class Direct : Holder<T>, IEquatable<Direct>
     {
         private readonly T _value;
+        private readonly DataComponentMap _components;
 
-        internal Direct(T value)
+        internal Direct(T value, DataComponentMap components)
         {
             ArgumentNullException.ThrowIfNull(value);
+            ArgumentNullException.ThrowIfNull(components);
             _value = value;
+            _components = components;
         }
 
         public T Value() => _value;
+
+        public bool AreComponentsBound() => true;
+
+        public DataComponentMap Components() => _components;
+
+        public object? GetUntyped(DataComponentType type) => _components.GetUntyped(type);
+
+        public Either<ResourceKey<T>, T> Unwrap() => Either<ResourceKey<T>, T>.Right(_value);
 
         public bool IsBound() => true;
 
@@ -105,11 +124,13 @@ public interface Holder<T>
         public bool CanSerializeIn(HolderOwner<T> registry) => true;
 
         public bool Equals(Direct? other) =>
-            other is not null && EqualityComparer<T>.Default.Equals(_value, other._value);
+            other is not null &&
+            EqualityComparer<T>.Default.Equals(_value, other._value) &&
+            _components.Equals(other._components);
 
         public override bool Equals(object? obj) => Equals(obj as Direct);
 
-        public override int GetHashCode() => EqualityComparer<T>.Default.GetHashCode(_value);
+        public override int GetHashCode() => HashCode.Combine(_value, _components);
 
         public override string ToString() => "Direct{" + _value + "}";
     }
@@ -125,6 +146,7 @@ public interface Holder<T>
         private ResourceKey<T>? _key;
         private T? _value;
         private HashSet<TagKey<T>>? _tags;
+        private DataComponentMap? _components;
 
         internal Reference(HolderOwner<T> owner, ResourceKey<T>? key, T? value, bool intrusive = false)
         {
@@ -198,6 +220,21 @@ public interface Holder<T>
 
         public ResourceKey<T>? UnwrapKey() => Key();
 
+        public Either<ResourceKey<T>, T> Unwrap() => Either<ResourceKey<T>, T>.Left(Key());
+
+        public bool AreComponentsBound() => _components is not null;
+
+        public DataComponentMap Components() =>
+            _components ?? throw new InvalidOperationException("Components not bound yet");
+
+        public object? GetUntyped(DataComponentType type) => Components().GetUntyped(type);
+
+        public void BindComponents(DataComponentMap components)
+        {
+            ArgumentNullException.ThrowIfNull(components);
+            _components = components;
+        }
+
         public HolderKind Kind() => HolderKind.Reference;
 
         public bool IsBound() => _key is not null && _value is not null;
@@ -246,9 +283,13 @@ public interface Holder<T>
 /// <summary>Static factories for <see cref="Holder{T}"/>.</summary>
 public static class Holder
 {
-    /// <summary>Java <c>Holder.direct(value)</c>.</summary>
+    /// <summary>Java <c>Holder.direct(value)</c> with empty components.</summary>
     public static Holder<T> Direct<T>(T value)
-        where T : class => new Holder<T>.Direct(value);
+        where T : class => new Holder<T>.Direct(value, DataComponentMap.EMPTY);
+
+    /// <summary>Java <c>Holder.direct(value, components)</c>.</summary>
+    public static Holder<T> Direct<T>(T value, DataComponentMap components)
+        where T : class => new Holder<T>.Direct(value, components);
 }
 
 /// <summary>
@@ -300,6 +341,15 @@ public interface HolderGetter<T> : HolderOwner<T>
 /// </summary>
 public static class HolderExtensions
 {
+    public static bool AreComponentsBound<T>(this Holder<T> holder)
+        where T : class => holder.AreComponentsBound();
+
+    public static DataComponentMap Components<T>(this Holder<T> holder)
+        where T : class => holder.Components();
+
+    public static Either<ResourceKey<T>, T> Unwrap<T>(this Holder<T> holder)
+        where T : class => holder.Unwrap();
+
     public static string? GetRegisteredNameIfPresent<T>(this Holder<T> holder)
         where T : class =>
         ((Holder<T>)holder).GetRegisteredNameIfPresent();
