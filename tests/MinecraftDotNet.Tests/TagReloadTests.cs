@@ -225,6 +225,16 @@ public class TagReloadTests
         Assert.Equal("pack", resource.SourcePackId());
         Assert.Equal("hello", provider.OpenAsReader(location).ReadToEnd());
         Assert.Null(provider.GetResource(Identifier.Parse("test:missing.txt")));
+        Assert.Null(ResourceProvider.Empty.GetResource(location));
+    }
+
+    [Fact]
+    public void Resource_reader_keeps_utf8_bom_as_text()
+    {
+        byte[] bytes = [0xEF, 0xBB, 0xBF, (byte)'h', (byte)'i'];
+        var resource = new Resource("pack", () => new MemoryStream(bytes));
+
+        Assert.Equal("\uFEFFhi", resource.ReadAllAsString());
     }
 
     [Fact]
@@ -455,6 +465,66 @@ public class TagReloadTests
         Assert.Equal(
             new[] { "alpha", "beta" },
             registry.Get(Tag("second"))!.Select(holder => holder.Value().Name));
+    }
+
+    [Fact]
+    public void Load_tags_for_existing_registries_and_build_updated_lookups_match_java()
+    {
+        var firstRegistry = new MappedRegistry<TestValue>(RegistryKey, Lifecycle.Stable);
+        Holder<TestValue>.Reference alpha = firstRegistry.Register(Key("alpha"), new TestValue("alpha"));
+        Holder<TestValue>.Reference beta = firstRegistry.Register(Key("beta"), new TestValue("beta"));
+        ResourceKey<Registry<TestValue>> otherKey =
+            ResourceKey.CreateRegistryKey<TestValue>(Identifier.Parse("other"));
+        var otherRegistry = new MappedRegistry<TestValue>(otherKey, Lifecycle.Stable);
+        Holder<TestValue>.Reference gamma = otherRegistry.Register(
+            ResourceKey.Create(otherKey, Identifier.WithDefaultNamespace("gamma")),
+            new TestValue("gamma"));
+        ResourceKey<Registry<TestValue>> emptyKey =
+            ResourceKey.CreateRegistryKey<TestValue>(Identifier.Parse("empty"));
+        var emptyRegistry = new MappedRegistry<TestValue>(emptyKey, Lifecycle.Stable);
+        emptyRegistry.Register(ResourceKey.Create(emptyKey, Identifier.Parse("empty:delta")), new TestValue("delta"));
+
+        RegistryAccess.Frozen access = new RegistryAccess.ImmutableRegistryAccess(
+            new IRegistry[] { firstRegistry, otherRegistry, emptyRegistry }).Freeze();
+        var manager = new InMemoryResourceManager(
+            Resource("pack", "tags/test/my_tag.json", "{\"values\":[\"minecraft:alpha\",\"minecraft:beta\"]}"),
+            Resource("pack", "tags/other/other_tag.json", "{\"values\":[\"minecraft:gamma\"]}"));
+
+        IReadOnlyList<Registry.IPendingTags> pending =
+            TagLoader.LoadTagsForExistingRegistries(manager, access);
+
+        Assert.Equal(2, pending.Count);
+        Assert.Equal(Identifier.Parse("test"), pending[0].Key().Identifier);
+        Assert.Equal(Identifier.Parse("other"), pending[1].Key().Identifier);
+        Assert.Equal(1, pending[0].Size());
+        Assert.Equal(1, pending[1].Size());
+
+        var firstPending = Assert.IsAssignableFrom<Registry.PendingTags<TestValue>>(pending[0]);
+        var otherPending = Assert.IsAssignableFrom<Registry.PendingTags<TestValue>>(pending[1]);
+        Assert.Same(firstPending.Lookup(), pending[0].Lookup());
+        HolderSet<TestValue>.Named pendingTag = firstPending.Lookup().Get(Tag("my_tag"))!;
+        Assert.False(pendingTag.IsBound());
+        Assert.Null(firstRegistry.Get(Tag("my_tag")));
+
+        IReadOnlyList<HolderLookup.IRegistryLookup> updated =
+            TagLoader.BuildUpdatedLookups(access, pending);
+
+        Assert.Equal(3, updated.Count);
+        Assert.Same(firstPending.Lookup(), updated[0]);
+        Assert.Same(otherPending.Lookup(), updated[1]);
+        Assert.Same(emptyRegistry, updated[2]);
+        Assert.Same(firstRegistry, access.Lookup(RegistryKey));
+
+        pending[0].Apply();
+        pending[1].Apply();
+        HolderSet<TestValue>.Named? loadedFirst = firstRegistry.Get(Tag("my_tag"));
+        Assert.NotNull(loadedFirst);
+        Assert.Same(pendingTag, loadedFirst);
+        Assert.Equal(new Holder<TestValue>[] { alpha, beta }, loadedFirst!.ToArray());
+        HolderSet<TestValue>.Named? loadedOther = otherRegistry.Get(
+            TagKey.Create(otherKey, Identifier.Parse("test:other_tag")));
+        Assert.NotNull(loadedOther);
+        Assert.Equal(new Holder<TestValue>[] { gamma }, loadedOther!.ToArray());
     }
 
     // ---- Helpers ----

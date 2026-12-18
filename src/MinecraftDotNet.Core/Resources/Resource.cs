@@ -28,8 +28,13 @@ public sealed class Resource
         return stream ?? throw new IOException("Resource supplier returned no stream");
     }
 
+    /// <summary>
+    /// Opens the resource as UTF-8 text. As in Java's
+    /// <c>new InputStreamReader(open(), StandardCharsets.UTF_8)</c>, a BOM is
+    /// decoded as text instead of being detected or stripped.
+    /// </summary>
     public StreamReader OpenAsReader() =>
-        new(Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), detectEncodingFromByteOrderMarks: true);
+        new(Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), detectEncodingFromByteOrderMarks: false);
 
     public string ReadAllAsString()
     {

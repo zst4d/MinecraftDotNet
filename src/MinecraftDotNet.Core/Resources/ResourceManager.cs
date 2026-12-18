@@ -19,7 +19,7 @@ public interface ResourceManager : ResourceProvider
 
     public delegate bool Selector(Identifier resourceId);
 
-    public static ResourceManager Empty { get; } = new EmptyResourceManager();
+    public new static ResourceManager Empty { get; } = new EmptyResourceManager();
 }
 
 internal sealed class EmptyResourceManager : ResourceManager

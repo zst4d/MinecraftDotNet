@@ -13,19 +13,34 @@ namespace MinecraftDotNet.Core;
 public static class Registry
 {
     /// <summary>
-    /// Java <c>Registry.PendingTags&lt;T&gt;</c>: tags prepared for a reload
-    /// that become active when <see cref="Apply"/> runs.
+    /// Untyped view of <see cref="PendingTags{T}"/>. C# adapter for Java's
+    /// wildcard <c>Registry.PendingTags&lt;?&gt;</c> in tag reload helpers.
     /// </summary>
-    public interface PendingTags<T>
-        where T : class
+    public interface IPendingTags
     {
-        ResourceKey<Registry<T>> Key();
+        IResourceKey Key();
+
+        HolderLookup.IRegistryLookup Lookup();
 
         int Size();
 
-        HolderLookup.RegistryLookup<T> Lookup();
-
         void Apply();
+    }
+
+    /// <summary>
+    /// Java <c>Registry.PendingTags&lt;T&gt;</c>: tags prepared for a reload
+    /// that become active when <see cref="Apply"/> runs.
+    /// </summary>
+    public interface PendingTags<T> : IPendingTags
+        where T : class
+    {
+        new ResourceKey<Registry<T>> Key();
+
+        new HolderLookup.RegistryLookup<T> Lookup();
+
+        IResourceKey IPendingTags.Key() => Key();
+
+        HolderLookup.IRegistryLookup IPendingTags.Lookup() => Lookup();
     }
 }
 
@@ -44,12 +59,14 @@ public static class Registry
 public interface IRegistry : HolderLookup.IRegistryLookup
 {
     IRegistry Freeze();
+
+    Registry.IPendingTags? LoadPendingTags(ResourceManager manager) => null;
 }
 
 public interface Registry<T> : IdMap<T>, Keyable, HolderLookup.RegistryLookup<T>, IRegistry
-    where T : class
-{
-    /// <summary>Java <c>key()</c>: the key that names this registry.</summary>
+     where T : class
+ {
+     /// <summary>Java <c>key()</c>: the key that names this registry.</summary>
     new ResourceKey<Registry<T>> Key();
 
     Identifier? GetKey(T thing);

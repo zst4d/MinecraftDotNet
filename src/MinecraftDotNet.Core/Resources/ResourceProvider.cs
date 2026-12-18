@@ -18,6 +18,9 @@ public interface ResourceProvider
 
     StreamReader OpenAsReader(Identifier location) => GetResourceOrThrow(location).OpenAsReader();
 
+    public static ResourceProvider Empty { get; } =
+        FromMap(new Dictionary<Identifier, Resource>());
+
     public static ResourceProvider FromMap(IReadOnlyDictionary<Identifier, Resource> map) =>
         new MapResourceProvider(map);
 }

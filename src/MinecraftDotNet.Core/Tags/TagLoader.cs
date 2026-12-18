@@ -71,6 +71,56 @@ public static class TagLoader
         return LoadTagsForRegistry(manager, registry.Key(), FromWritableRegistry(registry));
     }
 
+    public static IReadOnlyList<Registry.IPendingTags> LoadTagsForExistingRegistries(
+        ResourceManager manager,
+        RegistryAccess layer)
+    {
+        ArgumentNullException.ThrowIfNull(manager);
+        ArgumentNullException.ThrowIfNull(layer);
+        return layer.Registries()
+            .Select(entry => entry.Value.LoadPendingTags(manager))
+            .Where(pending => pending is not null)
+            .Cast<Registry.IPendingTags>()
+            .ToList();
+    }
+
+    internal static Registry.IPendingTags? LoadPendingTags<T>(
+        ResourceManager manager,
+        Registry<T> registry)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(manager);
+        ArgumentNullException.ThrowIfNull(registry);
+        ResourceKey<Registry<T>> key = registry.Key();
+        var loader = new TagLoader<Holder<T>>(
+            FromFrozenRegistry(registry),
+            Registries.TagsDirPath(key));
+        var tags = new LoadResult<T>(key, WrapTags(key, loader.Build(loader.Load(manager))));
+        return tags.Tags.Count == 0 ? null : registry.PrepareTagReload(tags);
+    }
+
+    public static IReadOnlyList<HolderLookup.IRegistryLookup> BuildUpdatedLookups(
+        RegistryAccess.Frozen registries,
+        IEnumerable<Registry.IPendingTags> tags)
+    {
+        ArgumentNullException.ThrowIfNull(registries);
+        ArgumentNullException.ThrowIfNull(tags);
+        List<Registry.IPendingTags> pending = tags.ToList();
+        var result = new List<HolderLookup.IRegistryLookup>();
+        foreach (RegistryAccess.RegistryEntry lookup in registries.Registries())
+        {
+            Registry.IPendingTags? found = FindTagsForRegistry(pending, lookup.Key);
+            result.Add(found is not null ? found.Lookup() : lookup.Value);
+        }
+
+        return result;
+    }
+
+    private static Registry.IPendingTags? FindTagsForRegistry(
+        IEnumerable<Registry.IPendingTags> tags,
+        IResourceKey registryKey) =>
+        tags.FirstOrDefault(tag => ReferenceEquals(tag.Key(), registryKey));
+
     private static IReadOnlyDictionary<TagKey<T>, List<Holder<T>>> WrapTags<T>(
         ResourceKey<Registry<T>> registryKey,
         IReadOnlyDictionary<Identifier, List<Holder<T>>> tags)

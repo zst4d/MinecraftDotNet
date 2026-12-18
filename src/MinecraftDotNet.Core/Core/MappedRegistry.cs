@@ -463,6 +463,9 @@ public class MappedRegistry<T> : WritableRegistry<T>
     private static string JoinIdentifiers(List<Identifier> identifiers) =>
         "[" + string.Join(", ", identifiers) + "]";
 
+    public virtual Registry.IPendingTags? LoadPendingTags(ResourceManager manager) =>
+        TagLoader.LoadPendingTags(manager, this);
+
     public virtual Registry.PendingTags<T> PrepareTagReload(TagLoader.LoadResult<T> tags)
     {
         ArgumentNullException.ThrowIfNull(tags);
