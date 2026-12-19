@@ -175,11 +175,11 @@ public sealed class JsonOps : DynamicOps<JsonNode>
         {
             foreach (JsonNode? entry in existing)
             {
-                result.Add(entry);
+                result.Add(CloneNode(entry));
             }
         }
 
-        result.Add(value);
+        result.Add(CloneNode(value));
         return DataResult<JsonNode>.Success(result);
     }
 
@@ -206,13 +206,13 @@ public sealed class JsonOps : DynamicOps<JsonNode>
         {
             foreach (JsonNode? entry in existing)
             {
-                result.Add(entry);
+                result.Add(CloneNode(entry));
             }
         }
 
         foreach (JsonNode value in items)
         {
-            result.Add(value);
+            result.Add(CloneNode(value));
         }
 
         return DataResult<JsonNode>.Success(result);
@@ -239,11 +239,11 @@ public sealed class JsonOps : DynamicOps<JsonNode>
         {
             foreach (KeyValuePair<string, JsonNode?> property in existing)
             {
-                output[property.Key] = property.Value;
+                output[property.Key] = CloneNode(property.Value);
             }
         }
 
-        output[keyString!] = value;
+        output[keyString!] = CloneNode(value);
         return DataResult<JsonNode>.Success(output);
     }
 
@@ -270,7 +270,7 @@ public sealed class JsonOps : DynamicOps<JsonNode>
         {
             foreach (KeyValuePair<string, JsonNode?> property in existing)
             {
-                output[property.Key] = property.Value;
+                output[property.Key] = CloneNode(property.Value);
             }
         }
 
@@ -284,7 +284,7 @@ public sealed class JsonOps : DynamicOps<JsonNode>
                 continue;
             }
 
-            output[keyString!] = entry.Second;
+            output[keyString!] = CloneNode(entry.Second);
         }
         while (iterator.MoveNext());
 
@@ -341,7 +341,7 @@ public sealed class JsonOps : DynamicOps<JsonNode>
         var result = new JsonObject();
         foreach (Pair<JsonNode, JsonNode> entry in map)
         {
-            result[GetKeyString(entry.First)] = entry.Second;
+            result[GetKeyString(entry.First)] = CloneNode(entry.Second);
         }
 
         return result;
@@ -365,7 +365,7 @@ public sealed class JsonOps : DynamicOps<JsonNode>
         var result = new JsonArray();
         foreach (JsonNode value in input)
         {
-            result.Add(value);
+            result.Add(CloneNode(value));
         }
 
         return result;
@@ -383,7 +383,7 @@ public sealed class JsonOps : DynamicOps<JsonNode>
         {
             if (!string.Equals(property.Key, key, StringComparison.Ordinal))
             {
-                result[property.Key] = property.Value;
+                result[property.Key] = CloneNode(property.Value);
             }
         }
 
@@ -586,6 +586,10 @@ public sealed class JsonOps : DynamicOps<JsonNode>
 
         return Format(key);
     }
+
+    // JsonNode instances can have only one parent. DynamicOps operations build new
+    // containers, so detach values by cloning rather than reparenting caller-owned nodes.
+    private static JsonNode? CloneNode(JsonNode? node) => node?.DeepClone();
 
     private static string Format(JsonNode? input) => input?.ToJsonString() ?? "null";
 
