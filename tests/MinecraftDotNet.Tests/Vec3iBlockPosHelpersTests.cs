@@ -99,6 +99,22 @@ public class Vec3iBlockPosHelpersTests
         Assert.Equal(7, Mth.GetInt("7", 9));
         Assert.Equal(9, Mth.GetInt("abc", 9));
         Assert.Equal(9, Mth.GetInt(null, 9));
+        // NumberUtils.toInt uses Integer.parseInt only: no trimming, float, or hex.
+        Assert.Equal(9, Mth.GetInt(" 7", 9));
+        Assert.Equal(9, Mth.GetInt("7 ", 9));
+        Assert.Equal(9, Mth.GetInt("7.5", 9));
+        Assert.Equal(9, Mth.GetInt("0x10", 9));
+        Assert.Equal(9, Mth.GetInt("", 9));
+        Assert.Equal(9, Mth.GetInt("+", 9));
+        Assert.Equal(9, Mth.GetInt("-", 9));
+        Assert.Equal(7, Mth.GetInt("+7", 9));
+        Assert.Equal(2147483647, Mth.GetInt("2147483647", 9));
+        Assert.Equal(-2147483648, Mth.GetInt("-2147483648", 9));
+        Assert.Equal(9, Mth.GetInt("2147483648", 9));
+        Assert.Equal(9, Mth.GetInt("-2147483649", 9));
+        Assert.Equal(7, Mth.GetInt("\u0667", 9));
+        Assert.Equal(7, Mth.GetInt("\uFF17", 9));
+        Assert.Equal(7, Mth.GetInt("+\u0667", 9));
         Assert.Equal(6, Mth.MulAndTruncate(3, 2, 4));
         Assert.Equal(new[] { 2, 3, 1, 4, 0 }, Mth.OutFromOrigin(2, 0, 4));
         Assert.Throws<ArgumentException>(() => Mth.OutFromOrigin(0, 5, 4).ToList());

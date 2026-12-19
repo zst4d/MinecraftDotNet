@@ -57,11 +57,11 @@ internal static partial class SnbtPrinter
                 builder.Append('L');
                 break;
             case FloatTag floatTag:
-                builder.Append(floatTag.Value.ToString(CultureInfo.InvariantCulture));
+                builder.Append(JavaFloatText.Format(floatTag.Value));
                 builder.Append('f');
                 break;
             case DoubleTag doubleTag:
-                builder.Append(doubleTag.Value.ToString(CultureInfo.InvariantCulture));
+                builder.Append(JavaDoubleText.Format(doubleTag.Value));
                 builder.Append('d');
                 break;
             case ByteArrayTag byteArrayTag:

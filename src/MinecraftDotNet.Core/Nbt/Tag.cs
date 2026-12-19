@@ -13,8 +13,10 @@ namespace MinecraftDotNet.Nbt;
 /// <see cref="float"/>, or <see cref="double"/>.
 /// </para>
 /// <para>
-/// Not yet ported: binary payload writing (<c>Write</c>), binary loading
-/// (<c>TagType.Load</c>), and the streaming visitor. See <c>docs/COMPATIBILITY.md</c>.
+/// Binary payload writing is ported as <see cref="Write"/>; the matching loader
+/// is <see cref="TagType.Load"/>. Streaming visits use <see cref="Accept(StreamTagVisitor)"/>
+/// or <see cref="AcceptAsRoot"/>. Compact SNBT parsing is in <see cref="TagParser"/>.
+/// Not yet ported: pretty printing. See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public interface Tag
@@ -38,6 +40,8 @@ public interface Tag
     public const sbyte TagLongArray = 12;
     public const int MaxDepth = 512;
 
+    void Write(Stream output);
+
     sbyte GetId();
 
     TagType GetType();
@@ -47,6 +51,18 @@ public interface Tag
     int SizeInBytes();
 
     void Accept(TagVisitor visitor);
+
+    StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor);
+
+    void AcceptAsRoot(StreamTagVisitor output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        StreamTagVisitor.ValueResult entryResult = output.VisitRootEntry(GetType());
+        if (entryResult == StreamTagVisitor.ValueResult.Continue)
+        {
+            Accept(output);
+        }
+    }
 
     // The Java default accessors, expressed directly on the interface.
     string? AsString() => null;
@@ -118,8 +134,8 @@ public interface Tag
         short v => v,
         int v => v,
         long v => v,
-        float v => (long)v,
-        double v => (long)Math.Floor(v),
+        float v => Util.Mth.DoubleToLong(v),
+        double v => Util.Mth.DoubleToLong(Math.Floor(v)),
         _ => throw new InvalidOperationException($"Not a number: {number}"),
     };
 

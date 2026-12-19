@@ -6,11 +6,12 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>
 /// Port of the Java 26.3 <c>net.minecraft.nbt.StringTag</c> record. The quote and
 /// escape helpers match Java exactly; control characters use the SNBT escape names
-/// from <c>SnbtGrammar</c> (<c>\b</c>, <c>\f</c>, <c>\n</c>, <c>\r</c>, <c>\t</c>).
+/// from <c>SnbtGrammar</c> (<c>\b</c>, <c>\f</c>, <c>\n</c>, <c>\r</c>, <c>\t</c>),
+/// or <c>\xHH</c> with upper-case hex digits for other characters below U+0020.
 /// </remarks>
 public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
 {
-    public static readonly TagType Type = new(Tag.TagString, "STRING", "TAG_String");
+    public static readonly TagType Type = new(Tag.TagString, "STRING", "TAG_String", Load, Parse, Skip);
 
     private static readonly StringTag Empty = new("");
 
@@ -33,10 +34,22 @@ public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
 
     public int SizeInBytes() => 36 + 2 * Value.Length;
 
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteUtf(output, Value);
+    }
+
     public void Accept(TagVisitor visitor)
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitString(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        return visitor.Visit(Value);
     }
 
     string? Tag.AsString() => Value;
@@ -165,6 +178,7 @@ public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
         '\n' => "n",
         '\r' => "r",
         '\t' => "t",
+        < ' ' => $"x{(int)c:X2}",
         _ => null,
     };
 
@@ -181,5 +195,27 @@ public sealed class StringTag : PrimitiveTag, IEquatable<StringTag>
 
             return hash;
         }
+    }
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(36L);
+        string data = NbtBinary.ReadUtf(input);
+        accounter.AccountBytes(2L, data.Length);
+        return output.Visit(data);
+    }
+
+    private static void Skip(Stream input, NbtAccounter accounter) =>
+        NbtBinary.SkipString(input);
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(36L);
+        string data = NbtBinary.ReadUtf(input);
+        accounter.AccountBytes(2L, data.Length);
+        return ValueOf(data);
     }
 }

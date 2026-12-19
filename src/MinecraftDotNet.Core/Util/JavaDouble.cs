@@ -1,4 +1,4 @@
-using System.Globalization;
+using MinecraftDotNet.Nbt;
 
 namespace MinecraftDotNet.Util;
 
@@ -69,49 +69,5 @@ internal static class JavaDouble
         return BitConverter.Int64BitsToDouble(bits);
     }
 
-    public static string ToString(double value)
-    {
-        if (double.IsNaN(value))
-        {
-            return "NaN";
-        }
-
-        if (double.IsPositiveInfinity(value))
-        {
-            return "Infinity";
-        }
-
-        if (double.IsNegativeInfinity(value))
-        {
-            return "-Infinity";
-        }
-
-        if (value == 0.0)
-        {
-            return BitConverter.DoubleToInt64Bits(value) < 0 ? "-0.0" : "0.0";
-        }
-
-        string text = value.ToString("R", CultureInfo.InvariantCulture);
-        int exponentIndex = text.IndexOf('E');
-        if (exponentIndex >= 0)
-        {
-            string mantissa = text[..exponentIndex];
-            if (!mantissa.Contains('.'))
-            {
-                mantissa += ".0";
-            }
-
-            string exponent = text[(exponentIndex + 1)..];
-            char sign = exponent[0];
-            string digits = exponent[1..].TrimStart('0');
-            if (digits.Length == 0)
-            {
-                digits = "0";
-            }
-
-            return sign == '-' ? $"{mantissa}E-{digits}" : $"{mantissa}E{digits}";
-        }
-
-        return text.Contains('.') ? text : text + ".0";
-    }
+    public static string ToString(double value) => JavaDoubleText.Format(value);
 }

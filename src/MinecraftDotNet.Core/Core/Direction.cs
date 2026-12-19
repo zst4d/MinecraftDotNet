@@ -39,6 +39,10 @@ public sealed class Direction : Directional, StringRepresentable
 
         private static readonly Axis[] AllValues = [X, Y, Z];
 
+        /// <summary>Java <c>Direction.Axis.CODEC</c>.</summary>
+        public static readonly StringRepresentable.EnumCodec<Axis> Codec =
+            StringRepresentable.FromEnum(() => AllValues);
+
         private readonly string _enumName;
         private readonly string _name;
         private readonly int _ordinal;
@@ -148,6 +152,28 @@ public sealed class Direction : Directional, StringRepresentable
     private static readonly Direction[] By2DData = [South, West, North, East];
     private static readonly Axis[] YxzAxisOrder = [Axis.Y, Axis.X, Axis.Z];
     private static readonly Axis[] YzxAxisOrder = [Axis.Y, Axis.Z, Axis.X];
+
+    /// <summary>Java <c>Direction.CODEC</c>.</summary>
+    public static readonly StringRepresentable.EnumCodec<Direction> Codec =
+        StringRepresentable.FromEnum(() => AllValues);
+
+    /// <summary>Java <c>Direction.VERTICAL_CODEC</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Direction> VerticalCodec =
+        Codec.Validate(static direction => direction.GetAxis().IsVertical()
+            ? MinecraftDotNet.Serialization.DataResult<Direction>.Success(direction)
+            : MinecraftDotNet.Serialization.DataResult<Direction>.Error(() => "Expected a vertical direction"));
+
+    /// <summary>Java <c>Direction.LEGACY_ID_CODEC</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Direction> LegacyIdCodec =
+        MinecraftDotNet.Serialization.Codec.Byte.Xmap(
+            static data => From3DDataValue(data),
+            static direction => unchecked((sbyte)direction.Get3DDataValue()));
+
+    /// <summary>Java <c>Direction.LEGACY_ID_CODEC_2D</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Direction> LegacyIdCodec2D =
+        MinecraftDotNet.Serialization.Codec.Byte.Xmap(
+            static data => From2DDataValue(data),
+            static direction => unchecked((sbyte)direction.Get2DDataValue()));
 
     /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
     public static Direction[] Values => (Direction[])AllValues.Clone();
@@ -366,16 +392,18 @@ public sealed class Direction : Directional, StringRepresentable
     /// <summary>Port of <c>Direction.Plane</c>: the horizontal or vertical set of directions.</summary>
     public sealed class Plane : IEnumerable<Direction>
     {
-        public static readonly Plane Horizontal = new([North, East, South, West], [Axis.X, Axis.Z]);
-        public static readonly Plane Vertical = new([Up, Down], [Axis.Y]);
+        public static readonly Plane Horizontal = new("HORIZONTAL", [North, East, South, West], [Axis.X, Axis.Z]);
+        public static readonly Plane Vertical = new("VERTICAL", [Up, Down], [Axis.Y]);
 
         private static readonly Plane[] AllValues = [Horizontal, Vertical];
 
+        private readonly string _enumName;
         private readonly Direction[] _faces;
         private readonly Axis[] _axes;
 
-        private Plane(Direction[] faces, Axis[] axes)
+        private Plane(string enumName, Direction[] faces, Axis[] axes)
         {
+            _enumName = enumName;
             _faces = faces;
             _axes = axes;
         }
@@ -406,12 +434,12 @@ public sealed class Direction : Directional, StringRepresentable
             ArgumentNullException.ThrowIfNull(name);
             foreach (Plane plane in AllValues)
             {
-                if (plane.ToString() == name) return plane;
+                if (plane._enumName == name) return plane;
             }
             throw new ArgumentException("No enum constant Direction.Plane." + name, nameof(name));
         }
 
-        public override string ToString() => ReferenceEquals(this, Horizontal) ? nameof(Horizontal) : nameof(Vertical);
+        public override string ToString() => _enumName;
     }
 
     public static Direction? ByName(string? name) =>

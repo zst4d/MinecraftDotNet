@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using MinecraftDotNet.Serialization;
 using IOPath = System.IO.Path;
 
 namespace MinecraftDotNet.Resources;
@@ -22,11 +24,14 @@ namespace MinecraftDotNet.Resources;
 /// <see cref="NullReferenceException"/>.
 /// </para>
 /// <para>
-/// <c>resolveAgainst(Path)</c> maps Java <c>java.nio.file.Path</c> resolution to
-/// <see cref="IOPath.GetFullPath(string)"/> string handling: the namespace and path
-/// are joined under the root, normalized, and must stay under the normalized root.
-/// Not yet ported: the DataFixerUpper <c>CODEC</c>, the Netty <c>STREAM_CODEC</c>,
-/// and the Brigadier <c>read</c> overloads. See <c>docs/COMPATIBILITY.md</c>.
+/// <c>resolveAgainst(Path)</c> joins the namespace and path under the root like
+/// Java <c>java.nio.file.Path.resolve</c>. The returned path keeps <c>.</c> and
+/// <c>..</c> segments but removes redundant separators and trailing separators,
+/// as Java <c>Path</c> does. Containment is checked on <see cref="IOPath.GetFullPath(string)"/>;
+/// the result must stay under the normalized root. Ported: the DataFixerUpper
+/// codec (<see cref="Codec"/>) and <see cref="Read"/>.
+/// Not ported: the Netty <c>STREAM_CODEC</c> and the Brigadier <c>read</c> overloads.
+/// See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
@@ -35,6 +40,10 @@ public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
     public const string DefaultNamespace = "minecraft";
     public const string RealmsNamespace = "realms";
     public const string AllowedNamespaceCharacters = "[a-z0-9_.-]";
+
+    /// <summary>Java <c>Identifier.CODEC</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Identifier> Codec =
+        MinecraftDotNet.Serialization.Codec.String.ComapFlatMap(Read, id => id.ToString()).Stable();
 
     private readonly string _namespace;
     private readonly string _path;
@@ -61,6 +70,23 @@ public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
     {
         ArgumentNullException.ThrowIfNull(identifier);
         return BySeparator(identifier, NamespaceSeparator);
+    }
+
+    /// <summary>
+    /// Java <c>Identifier.read(String)</c>: parses an identifier or returns the
+    /// Java-compatible error result.
+    /// </summary>
+    public static DataResult<Identifier> Read(string input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        try
+        {
+            return DataResult<Identifier>.Success(Parse(input));
+        }
+        catch (IdentifierException ex)
+        {
+            return DataResult<Identifier>.Error(() => "Not a valid resource location: " + input + " " + ex.Message);
+        }
     }
 
     public static Identifier WithDefaultNamespace(string path)
@@ -141,27 +167,67 @@ public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
     }
 
     /// <summary>
-    /// Resolves this identifier's namespace and path under <paramref name="root"/>,
-    /// normalized. Throws <see cref="InvalidOperationException"/> (Java
-    /// <c>IllegalStateException</c>) when the normalized result escapes the root.
+    /// Resolves this identifier's namespace and path under <paramref name="root"/>.
+    /// The returned path is the Java <c>Path.resolve</c> result: <c>.</c> and
+    /// <c>..</c> segments stay, but redundant and trailing separators are removed.
+    /// The containment check uses the fully normalized path. Throws
+    /// <see cref="InvalidOperationException"/> (Java <c>IllegalStateException</c>)
+    /// when the normalized result escapes the root.
     /// </summary>
     public string ResolveAgainst(string root)
     {
         ArgumentNullException.ThrowIfNull(root);
-        string resultingPath = IOPath.GetFullPath(IOPath.Combine(root, _namespace, _path));
+        string resultingPath = NormalizePathSyntax(IOPath.Combine(root, _namespace, _path));
+        string normalizedPath = IOPath.GetFullPath(resultingPath);
         string normalizedRoot = IOPath.GetFullPath(root);
         string rootPrefix = normalizedRoot.EndsWith(IOPath.DirectorySeparatorChar)
             ? normalizedRoot
             : normalizedRoot + IOPath.DirectorySeparatorChar;
-        if (!resultingPath.StartsWith(rootPrefix, StringComparison.Ordinal)
-            && !string.Equals(resultingPath, normalizedRoot, StringComparison.Ordinal))
+        if (!normalizedPath.StartsWith(rootPrefix, StringComparison.Ordinal)
+            && !string.Equals(normalizedPath, normalizedRoot, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Identifier \"{this}\" tried to access path \"{resultingPath}\" from root \"{normalizedRoot}\""));
+                $"Identifier \"{this}\" tried to access path \"{normalizedPath}\" from root \"{normalizedRoot}\""));
         }
 
         return resultingPath;
+    }
+
+    // Java Path construction removes redundant separators and trailing separators
+    // but keeps "." and ".." segments. Preserve the platform root (including a
+    // Windows UNC prefix) and collapse repeated separators in the rest.
+    private static string NormalizePathSyntax(string path)
+    {
+        if (path.Length == 0)
+        {
+            return path;
+        }
+
+        int rootLength = IOPath.GetPathRoot(path)?.Length ?? 0;
+        var builder = new StringBuilder(path.Length);
+        builder.Append(path, 0, rootLength);
+        bool previousWasSeparator = rootLength > 0;
+        for (int i = rootLength; i < path.Length; i++)
+        {
+            char c = path[i];
+            bool separator = c == IOPath.DirectorySeparatorChar || c == IOPath.AltDirectorySeparatorChar;
+            if (separator && previousWasSeparator)
+            {
+                continue;
+            }
+
+            previousWasSeparator = separator;
+            builder.Append(separator ? IOPath.DirectorySeparatorChar : c);
+        }
+
+        while (builder.Length > rootLength
+            && (builder[^1] == IOPath.DirectorySeparatorChar || builder[^1] == IOPath.AltDirectorySeparatorChar))
+        {
+            builder.Length--;
+        }
+
+        return builder.ToString();
     }
 
     public Identifier WithPrefix(string prefix)
