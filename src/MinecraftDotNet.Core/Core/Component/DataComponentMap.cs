@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Runtime.CompilerServices;
 using MinecraftDotNet.Serialization;
 
 namespace MinecraftDotNet.Core.Component;
@@ -231,10 +232,12 @@ internal static class ComponentMaps
 
     public static int DictionaryHashCode(IReadOnlyDictionary<DataComponentType, object?> map)
     {
+        // fastutil Reference2ObjectMap hashes keys by identity and sums entry hashes.
         int hash = 0;
         foreach (KeyValuePair<DataComponentType, object?> entry in map)
         {
-            hash += HashCode.Combine(entry.Key, entry.Value);
+            hash = unchecked(hash +
+                (RuntimeHelpers.GetHashCode(entry.Key) ^ (entry.Value?.GetHashCode() ?? 0)));
         }
 
         return hash;

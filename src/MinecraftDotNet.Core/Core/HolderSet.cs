@@ -92,13 +92,13 @@ public interface HolderSet<T> : IEnumerable<Holder<T>>
 
         public override int GetHashCode()
         {
-            var hash = new HashCode();
+            int hash = 1;
             foreach (Holder<T> holder in _contents)
             {
-                hash.Add(holder);
+                hash = unchecked(31 * hash + holder.GetHashCode());
             }
 
-            return hash.ToHashCode();
+            return hash;
         }
 
         public override string ToString() => "DirectSet[" + Format(_contents) + "]";
@@ -180,9 +180,15 @@ public interface HolderSet<T> : IEnumerable<Holder<T>>
 /// <summary>Static factories for <see cref="HolderSet{T}"/>.</summary>
 public static class HolderSet
 {
-    /// <summary>Java <c>HolderSet.empty()</c>.</summary>
+    private static class EmptyHolderSet<T>
+        where T : class
+    {
+        public static readonly HolderSet<T> Instance = new HolderSet<T>.Direct(new List<Holder<T>>());
+    }
+
+    /// <summary>Java <c>HolderSet.empty()</c>: returns the shared empty direct set.</summary>
     public static HolderSet<T> Empty<T>()
-        where T : class => new HolderSet<T>.Direct(new List<Holder<T>>());
+        where T : class => EmptyHolderSet<T>.Instance;
 
     /// <summary>
     /// Java <c>HolderSet.emptyNamed(owner, key)</c>: a named set whose

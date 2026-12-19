@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Core.Component;
 using MinecraftDotNet.Core.Registries;
@@ -225,6 +226,37 @@ public class DataComponentTests
         Assert.Same(DataComponentPatch.SplitResult.EMPTY, emptySplit);
         Assert.Same(DataComponentMap.EMPTY, emptySplit.Added);
         Assert.Empty(emptySplit.Removed);
+    }
+
+    [Fact]
+    public void Component_maps_use_java_map_and_record_hash_formulas()
+    {
+        DataComponentType<string> name = NewStringType();
+        DataComponentType<int> count = NewIntType();
+        DataComponentMap map = new DataComponentMap.Builder()
+            .Set(name, "alpha")
+            .Set(count, 7)
+            .Build();
+        int mapHash = unchecked(
+            (RuntimeHelpers.GetHashCode(name) ^ "alpha".GetHashCode()) +
+            (RuntimeHelpers.GetHashCode(count) ^ 7.GetHashCode()));
+        Assert.Equal(mapHash, map.GetHashCode());
+
+        DataComponentPatch patch = DataComponentPatch.CreateBuilder()
+            .Set(name, "alpha")
+            .Build();
+        Assert.Equal(
+            RuntimeHelpers.GetHashCode(name) ^ "alpha".GetHashCode(),
+            patch.GetHashCode());
+        Assert.Equal(0, DataComponentPatch.EMPTY.GetHashCode());
+
+        var patched = new PatchedDataComponentMap(map);
+        Assert.Equal(map.GetHashCode(), patched.GetHashCode());
+        patched.Set(count, 9);
+        Assert.Equal(
+            unchecked(map.GetHashCode() +
+                (RuntimeHelpers.GetHashCode(count) ^ 9.GetHashCode()) * 31),
+            patched.GetHashCode());
     }
 
     // ---- PatchedDataComponentMap ----

@@ -130,7 +130,8 @@ public interface Holder<T> : DataComponentHolder
 
         public override bool Equals(object? obj) => Equals(obj as Direct);
 
-        public override int GetHashCode() => HashCode.Combine(_value, _components);
+        public override int GetHashCode() =>
+            unchecked(31 * _value.GetHashCode() + _components.GetHashCode());
 
         public override string ToString() => "Direct{" + _value + "}";
     }

@@ -22,8 +22,9 @@ namespace MinecraftDotNet.Core;
 /// <para>
 /// As in Java 26.3, registered holders get their value when the registry is
 /// frozen. Reading a value before <see cref="Freeze"/> throws
-/// <see cref="InvalidOperationException"/>. Not ported: data components and
-/// synchronization. See <c>docs/COMPATIBILITY.md</c>.
+/// <see cref="InvalidOperationException"/>. Component lookups are created when
+/// the registry freezes. Not ported: synchronization. See
+/// <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public class MappedRegistry<T> : WritableRegistry<T>

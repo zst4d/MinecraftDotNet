@@ -89,6 +89,9 @@ public class RegistryHolderTests
 
         Assert.Equal(direct, equalDirect);
         Assert.Equal(direct.GetHashCode(), equalDirect.GetHashCode());
+        Assert.Equal(
+            unchecked(31 * alpha.GetHashCode() + direct.Components().GetHashCode()),
+            direct.GetHashCode());
         Assert.NotEqual(direct, otherDirect);
     }
 
@@ -353,7 +356,11 @@ public class RegistryHolderTests
         Assert.False(empty.Contains(alpha));
         Assert.Null(empty.UnwrapKey());
         Assert.Equal("DirectSet[[]]", empty.ToString());
+        Assert.Same(empty, HolderSet.Empty<TestValue>());
+        Assert.Equal(1, empty.GetHashCode());
         Assert.Equal(empty, HolderSet.Direct<TestValue>());
+        Assert.NotSame(empty, HolderSet.Direct<TestValue>());
+        Assert.Equal(1, HolderSet.Direct<TestValue>().GetHashCode());
 
         Assert.Equal(2, first.Size());
         Assert.Same(alpha, first.Get(0));
@@ -363,6 +370,9 @@ public class RegistryHolderTests
         Assert.Equal(new[] { alpha, beta }, first.ToArray());
         Assert.Equal(first, second);
         Assert.Equal(first.GetHashCode(), second.GetHashCode());
+        Assert.Equal(
+            unchecked(31 * (31 + alpha.GetHashCode()) + beta.GetHashCode()),
+            first.GetHashCode());
         Assert.NotEqual(first, reversed);
         Assert.Equal("DirectSet[[Direct{alpha}, Direct{beta}]]", first.ToString());
         Assert.True(first.CanSerializeIn(NewRegistry()));
