@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using MinecraftDotNet.Serialization;
-using MinecraftDotNet.Util;
 using Xunit;
 
 namespace MinecraftDotNet.Tests;
