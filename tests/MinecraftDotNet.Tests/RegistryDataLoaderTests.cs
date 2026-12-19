@@ -201,6 +201,13 @@ public class RegistryDataLoaderTests
     }
 
     [Fact]
+    public void Registry_validator_factories_return_shared_instances()
+    {
+        Assert.Same(RegistryValidator<Identifier>.None(), RegistryValidator<Identifier>.None());
+        Assert.Same(RegistryValidator<Identifier>.NonEmpty(), RegistryValidator<Identifier>.NonEmpty());
+    }
+
+    [Fact]
     public void Crash_report_category_formats_java_details_and_snapshots_callbacks()
     {
         var report = new CrashReport("Test", new InvalidOperationException("boom"));

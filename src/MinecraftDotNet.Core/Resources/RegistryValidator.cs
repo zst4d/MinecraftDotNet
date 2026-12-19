@@ -11,13 +11,19 @@ public interface RegistryValidator<T>
 {
     void Validate(Registry<T> registry, IDictionary<IResourceKey, Exception> loadingErrors);
 
-    static RegistryValidator<T> None() => new NoneValidator<T>();
+    static RegistryValidator<T> None() => NoneValidator<T>.Instance;
 
-    static RegistryValidator<T> NonEmpty() => new NonEmptyValidator<T>();
+    static RegistryValidator<T> NonEmpty() => NonEmptyValidator<T>.Instance;
 
     private sealed class NoneValidator<U> : RegistryValidator<U>
         where U : class
     {
+        public static readonly NoneValidator<U> Instance = new();
+
+        private NoneValidator()
+        {
+        }
+
         public void Validate(Registry<U> registry, IDictionary<IResourceKey, Exception> loadingErrors)
         {
         }
@@ -26,6 +32,12 @@ public interface RegistryValidator<T>
     private sealed class NonEmptyValidator<U> : RegistryValidator<U>
         where U : class
     {
+        public static readonly NonEmptyValidator<U> Instance = new();
+
+        private NonEmptyValidator()
+        {
+        }
+
         public void Validate(Registry<U> registry, IDictionary<IResourceKey, Exception> loadingErrors)
         {
             ArgumentNullException.ThrowIfNull(registry);

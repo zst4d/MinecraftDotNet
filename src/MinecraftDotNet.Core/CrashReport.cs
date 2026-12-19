@@ -19,9 +19,7 @@ public class CrashReport
 
     private readonly List<CrashReportCategory> _details = new();
 
-    public CrashReportCategory AddCategory(string name) => AddCategory(name, 1);
-
-    public CrashReportCategory AddCategory(string name, int nestedOffset)
+    public CrashReportCategory AddCategory(string name)
     {
         var category = new CrashReportCategory(name);
         _details.Add(category);
@@ -53,7 +51,18 @@ public class CrashReport
 
 public class CrashReportCategory
 {
-    private sealed record Entry(string Key, string Value);
+    private sealed record Entry(string Key, string Value)
+    {
+        public Entry(string key, object? rawValue)
+            : this(key, rawValue switch
+            {
+                null => "~~NULL~~",
+                Exception exception => "~~ERROR~~ " + exception.GetType().Name + ": " + (exception.Message ?? "null"),
+                _ => rawValue.ToString() ?? "null",
+            })
+        {
+        }
+    }
 
     private readonly List<Entry> _entries = new();
 
@@ -70,31 +79,26 @@ public class CrashReportCategory
         ArgumentNullException.ThrowIfNull(callback);
         try
         {
-            return SetDetail(key, callback());
+            SetDetail(key, callback());
         }
         catch (Exception exception)
         {
-            return SetDetailError(key, exception);
+            SetDetailError(key, exception);
         }
+
+        return this;
     }
 
     public CrashReportCategory SetDetail(string key, object? value)
     {
         ArgumentNullException.ThrowIfNull(key);
-        string detail = value switch
-        {
-            null => "~~NULL~~",
-            Exception exception => "~~ERROR~~ " + exception.GetType().Name + ": " + (exception.Message ?? "null"),
-            _ => value.ToString() ?? "null",
-        };
-        _entries.Add(new Entry(key, detail));
+        _entries.Add(new Entry(key, value));
         return this;
     }
 
-    public CrashReportCategory SetDetailError(string key, Exception error)
+    public void SetDetailError(string key, Exception? error)
     {
-        ArgumentNullException.ThrowIfNull(error);
-        return SetDetail(key, (object)error);
+        SetDetail(key, error);
     }
 
     public void GetDetails(StringBuilder builder)
