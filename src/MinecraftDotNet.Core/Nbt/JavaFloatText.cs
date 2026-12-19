@@ -10,8 +10,11 @@ namespace MinecraftDotNet.Nbt;
 /// <para>
 /// Java uses scientific notation when the decimal exponent is at least 7 or at
 /// most -4, and plain notation otherwise. Shortest digits come from the .NET
-/// round-trip format, which gives the same digits. The exponent is written with
-/// one <c>E</c> and no <c>+</c> sign, and the mantissa always has a decimal point.
+/// round-trip format. When that format has only one significant digit, the
+/// closest two-significant-digit form is used instead, matching Java's shortest
+/// representation (for example <c>Double.MIN_VALUE</c> is <c>4.9E-324</c>, not
+/// <c>5.0E-324</c>). The exponent is written with one <c>E</c> and no <c>+</c>
+/// sign, and the mantissa always has a decimal point.
 /// </para>
 /// <para>
 /// Special values follow Java: <c>NaN</c>, <c>Infinity</c>, <c>-Infinity</c>,
@@ -42,7 +45,7 @@ internal static class JavaFloatText
             return BitConverter.SingleToInt32Bits(value) < 0 ? "-0.0" : "0.0";
         }
 
-        string digits = value.ToString("R", CultureInfo.InvariantCulture);
+        string digits = JavaFloatTextFormatter.SourceText(value);
         return JavaFloatTextFormatter.Rewrite(digits);
     }
 }
@@ -79,7 +82,7 @@ internal static class JavaDoubleText
             return BitConverter.DoubleToInt64Bits(value) < 0 ? "-0.0" : "0.0";
         }
 
-        string digits = value.ToString("R", CultureInfo.InvariantCulture);
+        string digits = JavaFloatTextFormatter.SourceText(value);
         return JavaFloatTextFormatter.Rewrite(digits);
     }
 }
@@ -93,12 +96,32 @@ internal static class JavaDoubleText
 /// </remarks>
 internal static class JavaFloatTextFormatter
 {
+    internal static string SourceText(float value) => SourceText(value.ToString("R", CultureInfo.InvariantCulture), value.ToString("E1", CultureInfo.InvariantCulture));
+
+    internal static string SourceText(double value) => SourceText(value.ToString("R", CultureInfo.InvariantCulture), value.ToString("E1", CultureInfo.InvariantCulture));
+
+    private static string SourceText(string shortest, string twoDigit)
+    {
+        int count = 0;
+        foreach (char c in shortest)
+        {
+            if (c == 'E' || c == 'e')
+            {
+                break;
+            }
+
+            if (c >= '1' && c <= '9' && ++count > 1)
+            {
+                return shortest;
+            }
+        }
+
+        return count == 1 ? twoDigit : shortest;
+    }
+
     internal static string Rewrite(string text)
     {
-        ParseParts(text, out bool negative, out StringBuilder digits, out int exponent);
-
-        // Decimal exponent of the first significant digit.
-        int magnitude = exponent + digits.Length - 1;
+        ParseParts(text, out bool negative, out StringBuilder digits, out int magnitude);
         bool scientific = magnitude >= 7 || magnitude <= -4;
 
         var result = new StringBuilder();
@@ -109,7 +132,7 @@ internal static class JavaFloatTextFormatter
 
         if (!scientific)
         {
-            AppendPlain(result, digits, exponent);
+            AppendPlain(result, digits, magnitude);
         }
         else
         {
@@ -119,11 +142,11 @@ internal static class JavaFloatTextFormatter
         return result.ToString();
     }
 
-    private static void ParseParts(string text, out bool negative, out StringBuilder digits, out int exponent)
+    private static void ParseParts(string text, out bool negative, out StringBuilder digits, out int magnitude)
     {
         negative = false;
         digits = new StringBuilder();
-        exponent = 0;
+        magnitude = 0;
 
         int i = 0;
         if (text.Length > 0 && text[0] == '-')
@@ -166,11 +189,6 @@ internal static class JavaFloatTextFormatter
                 continue;
             }
 
-            if (c == '-')
-            {
-                continue;
-            }
-
             digits.Append(c);
         }
 
@@ -190,7 +208,8 @@ internal static class JavaFloatTextFormatter
         }
 
         int end = digits.Length;
-        exponent = explicitExponent + digitsBeforeDot - 1 - start;
+        // Decimal exponent of the first significant digit.
+        magnitude = explicitExponent + digitsBeforeDot - 1 - start;
         while (end > start && digits[end - 1] == '0')
         {
             end--;

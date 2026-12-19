@@ -244,38 +244,89 @@ public abstract class DynamicOps<T>
     }
 }
 
+// Java Number conversions used by DataFixerUpper ops and codecs. Unlike NBT
+// NumericTag byteValue/shortValue/intValue, Number.intValue/longValue truncate
+// floating-point values toward zero and saturate out-of-range values.
 internal static class Numeric
 {
+    private static int JavaInt(double value) => MinecraftDotNet.Util.Mth.DoubleToInt(value);
+
+    private static long JavaLong(double value) => MinecraftDotNet.Util.Mth.DoubleToLong(value);
+
     public static sbyte ToSByte(object value) => value switch
     {
         sbyte v => v,
-        short v => unchecked((sbyte)(v & 0xFF)),
-        int v => unchecked((sbyte)(v & 0xFF)),
-        long v => unchecked((sbyte)(v & 0xFF)),
-        float v => unchecked((sbyte)(MinecraftDotNet.Util.Mth.Floor(v) & 0xFF)),
-        double v => unchecked((sbyte)(MinecraftDotNet.Util.Mth.Floor(v) & 0xFF)),
+        byte v => unchecked((sbyte)v),
+        short v => unchecked((sbyte)v),
+        ushort v => unchecked((sbyte)v),
+        int v => unchecked((sbyte)v),
+        uint v => unchecked((sbyte)v),
+        long v => unchecked((sbyte)v),
+        ulong v => unchecked((sbyte)v),
+        float v => unchecked((sbyte)JavaInt(v)),
+        double v => unchecked((sbyte)JavaInt(v)),
         _ => unchecked((sbyte)Convert.ToInt32(value)),
     };
 
     public static int ToInt32(object value) => value switch
     {
         sbyte v => v,
+        byte v => v,
         short v => v,
+        ushort v => v,
         int v => v,
+        uint v => unchecked((int)v),
         long v => unchecked((int)v),
-        float v => MinecraftDotNet.Util.Mth.Floor(v),
-        double v => MinecraftDotNet.Util.Mth.Floor(v),
+        ulong v => unchecked((int)v),
+        float v => JavaInt(v),
+        double v => JavaInt(v),
         _ => Convert.ToInt32(value),
     };
 
     public static long ToInt64(object value) => value switch
     {
         sbyte v => v,
+        byte v => v,
         short v => v,
+        ushort v => v,
         int v => v,
+        uint v => v,
         long v => v,
-        float v => (long)v,
-        double v => (long)Math.Floor(v),
+        ulong v => unchecked((long)v),
+        float v => JavaLong(v),
+        double v => JavaLong(v),
         _ => Convert.ToInt64(value),
+    };
+
+    public static float ToSingle(object value) => value switch
+    {
+        sbyte v => v,
+        byte v => v,
+        short v => v,
+        ushort v => v,
+        int v => v,
+        uint v => v,
+        long v => (float)v,
+        ulong v => (float)v,
+        float v => v,
+        double v => (float)v,
+        decimal v => (float)v,
+        _ => Convert.ToSingle(value),
+    };
+
+    public static double ToDouble(object value) => value switch
+    {
+        sbyte v => v,
+        byte v => v,
+        short v => v,
+        ushort v => v,
+        int v => v,
+        uint v => v,
+        long v => v,
+        ulong v => v,
+        float v => v,
+        double v => v,
+        decimal v => (double)v,
+        _ => Convert.ToDouble(value),
     };
 }

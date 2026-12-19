@@ -62,6 +62,7 @@ public class SpatialValueTypesTests
         Assert.Equal(new Vec3(double.NaN, 0.0, 0.0), new Vec3(double.NaN, 0.0, 0.0));
         Assert.Equal(new Vec3(double.NaN, 0.0, 0.0).GetHashCode(), new Vec3(double.NaN, 0.0, 0.0).GetHashCode());
         Assert.Equal("(1.0, 2.0, 3.0)", new Vec3(1.0, 2.0, 3.0).ToString());
+        Assert.Equal("(1.0E7, 1.0E-4, -0.0)", new Vec3(1e7, 1e-4, -0.0).ToString());
     }
 
     private sealed record FixedPosition(double X, double Y, double Z) : Position;
@@ -121,6 +122,9 @@ public class SpatialValueTypesTests
         Assert.Equal(box.GetHashCode(), new AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0).GetHashCode());
         Assert.NotEqual(box, new AABB(-0.0, 0.0, 0.0, 1.0, 1.0, 1.0));
         Assert.Equal("AABB[0.0, 0.0, 0.0] -> [1.0, 1.0, 1.0]", box.ToString());
+        Assert.Equal(
+            "AABB[1.23E-4, 1.0E-4, -0.0] -> [1.0E7, 123456.0, 1.2345E7]",
+            new AABB(0.000123, 1e-4, -0.0, 1e7, 123456.0, 12345000.0).ToString());
         AABB deflated = box.NextDeflated();
         Assert.Equal(double.Epsilon, deflated.MinX);
         Assert.Equal(double.Epsilon, deflated.MinY);

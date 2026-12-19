@@ -767,17 +767,68 @@ public static class Mth
         return Math.Abs(f) < boxExtentX * andrewWooDiffY + boxExtentY * andrewWooDiffX;
     }
 
-    public static int GetInt(string? input, int def)
+    /// <summary>
+    /// Java <c>NumberUtils.toInt(input, def)</c>: <c>Integer.parseInt(input)</c>
+    /// or <paramref name="def"/> when the string is null or not a decimal int.
+    /// </summary>
+    public static int GetInt(string? input, int def) =>
+        input is null ? def : ParseJavaInt(input, def);
+
+    private static int ParseJavaInt(string input, int def)
     {
-        if (input is null) return def;
-        // Apache NumberUtils.toInt: trims, parses int, else float then truncates.
-        string trimmed = input.Trim();
-        if (trimmed.Length == 0) return def;
-        if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i)) return i;
-        if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double d))
-            return DoubleToInt((float)d);
-        return def;
+        if (input.Length == 0)
+        {
+            return def;
+        }
+
+        int index = 0;
+        bool negative = false;
+        char first = input[0];
+        if (first < '0')
+        {
+            if (first == '-')
+            {
+                negative = true;
+            }
+            else if (first != '+')
+            {
+                return def;
+            }
+
+            if (input.Length == 1)
+            {
+                return def;
+            }
+
+            index = 1;
+        }
+
+        int limit = negative ? int.MinValue : -int.MaxValue;
+        int multmin = limit / 10;
+        int result = 0;
+        while (index < input.Length)
+        {
+            int digit = JavaDigit(input[index++]);
+            if (digit < 0 || result < multmin)
+            {
+                return def;
+            }
+
+            result *= 10;
+            if (result < limit + digit)
+            {
+                return def;
+            }
+
+            result -= digit;
+        }
+
+        return negative ? result : -result;
     }
+
+    // Java Character.digit(char, 10): ASCII and Unicode decimal digits.
+    private static int JavaDigit(char c) =>
+        c >= '0' && c <= '9' ? c - '0' : CharUnicodeInfo.GetDecimalDigitValue(c);
 
     public static int MulAndTruncate(int numerator, int denominator, int factor)
     {
@@ -850,7 +901,7 @@ public static class Mth
     }
 
     // Java narrowing double -> int: NaN becomes 0, out-of-range saturates.
-    private static int DoubleToInt(double value)
+    internal static int DoubleToInt(double value)
     {
         if (double.IsNaN(value))
         {
@@ -871,7 +922,7 @@ public static class Mth
     }
 
     // Java narrowing double -> long: NaN becomes 0, out-of-range saturates.
-    private static long DoubleToLong(double value)
+    internal static long DoubleToLong(double value)
     {
         if (double.IsNaN(value))
         {

@@ -134,8 +134,8 @@ public interface Tag
         short v => v,
         int v => v,
         long v => v,
-        float v => (long)v,
-        double v => (long)Math.Floor(v),
+        float v => Util.Mth.DoubleToLong(v),
+        double v => Util.Mth.DoubleToLong(Math.Floor(v)),
         _ => throw new InvalidOperationException($"Not a number: {number}"),
     };
 

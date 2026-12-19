@@ -47,7 +47,7 @@ public sealed class DoubleTag : NumericTag, IEquatable<DoubleTag>
 
     public int IntValue() => Util.Mth.Floor(Value);
 
-    public long LongValue() => (long)Math.Floor(Value); // Java: (long) Math.floor(value)
+    public long LongValue() => Util.Mth.DoubleToLong(Math.Floor(Value)); // Java: (long) Math.floor(value)
 
     public float FloatValue() => (float)Value;
 

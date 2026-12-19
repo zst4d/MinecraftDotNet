@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MinecraftDotNet.Nbt;
 using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Util;
@@ -20,6 +21,36 @@ public class NbtCodecTests
         Tag encoded = Codec.Int.EncodeStart(ops, 42).GetOrThrow();
         Assert.Equal(IntTag.ValueOf(42), encoded);
         Assert.Equal(42, Codec.Int.Parse(ops, encoded).GetOrThrow());
+    }
+
+    [Fact]
+    public void Numeric_codecs_and_streams_use_java_number_conversions()
+    {
+        var ops = NbtOps.Instance;
+        Assert.Equal(-3, Codec.Int.Parse(ops, DoubleTag.ValueOf(-3.7)).GetOrThrow());
+        Assert.Equal(-3, Codec.Int.Parse(ops, FloatTag.ValueOf(-3.7F)).GetOrThrow());
+        Assert.Equal((sbyte)-3, Codec.Byte.Parse(ops, DoubleTag.ValueOf(-3.7)).GetOrThrow());
+        Assert.Equal((sbyte)44, Codec.Byte.Parse(ops, DoubleTag.ValueOf(300.7)).GetOrThrow());
+        Assert.Equal((short)-3, Codec.Short.Parse(ops, DoubleTag.ValueOf(-3.7)).GetOrThrow());
+        Assert.Equal(-3L, Codec.Long.Parse(ops, DoubleTag.ValueOf(-3.7)).GetOrThrow());
+        Assert.Equal(long.MaxValue, Codec.Long.Parse(ops, DoubleTag.ValueOf(double.PositiveInfinity)).GetOrThrow());
+        Assert.Equal(long.MinValue, Codec.Long.Parse(ops, DoubleTag.ValueOf(double.NegativeInfinity)).GetOrThrow());
+        Assert.Equal(0L, Codec.Long.Parse(ops, DoubleTag.ValueOf(double.NaN)).GetOrThrow());
+        Assert.Equal(int.MinValue, Codec.Int.Parse(ops, DoubleTag.ValueOf(-1e30)).GetOrThrow());
+        Assert.Equal(int.MaxValue, Codec.Int.Parse(ops, DoubleTag.ValueOf(1e30)).GetOrThrow());
+        Assert.Equal(0, Codec.Int.Parse(ops, DoubleTag.ValueOf(double.NaN)).GetOrThrow());
+        Assert.Equal(-3, Codec.Int.Parse(JsonOps.Instance, JsonNode.Parse("-3.7")!).GetOrThrow());
+
+        var list = new ListTag
+        {
+            DoubleTag.ValueOf(-3.7),
+            DoubleTag.ValueOf(1e30),
+            DoubleTag.ValueOf(double.NaN),
+        };
+        Assert.Equal(new[] { -3, int.MaxValue, 0 }, ops.GetIntStream(list).GetOrThrow());
+        Assert.Equal(new[] { -3L, long.MaxValue, 0L }, ops.GetLongStream(list).GetOrThrow());
+        var bytes = new ListTag { DoubleTag.ValueOf(-3.7), DoubleTag.ValueOf(300.7) };
+        Assert.Equal(new byte[] { unchecked((byte)-3), 44 }, ops.GetByteBuffer(bytes).GetOrThrow());
     }
 
     [Fact]

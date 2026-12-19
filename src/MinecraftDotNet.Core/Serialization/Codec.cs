@@ -336,7 +336,7 @@ internal sealed class LongCodec : Codec<long>
 internal sealed class FloatCodec : Codec<float>
 {
     public override DataResult<Pair<float, TOps>> Decode<TOps>(DynamicOps<TOps> ops, TOps input) =>
-        ops.GetNumberValue(input).Map(value => Pair<float, TOps>.Of((float)Convert.ToDouble(value), input));
+        ops.GetNumberValue(input).Map(value => Pair<float, TOps>.Of(Numeric.ToSingle(value), input));
 
     public override DataResult<TOps> Encode<TOps>(float input, DynamicOps<TOps> ops, TOps prefix) =>
         DataResult<TOps>.Success(ops.CreateFloat(input));
@@ -345,7 +345,7 @@ internal sealed class FloatCodec : Codec<float>
 internal sealed class DoubleCodec : Codec<double>
 {
     public override DataResult<Pair<double, TOps>> Decode<TOps>(DynamicOps<TOps> ops, TOps input) =>
-        ops.GetNumberValue(input).Map(value => Pair<double, TOps>.Of(Convert.ToDouble(value), input));
+        ops.GetNumberValue(input).Map(value => Pair<double, TOps>.Of(Numeric.ToDouble(value), input));
 
     public override DataResult<TOps> Encode<TOps>(double input, DynamicOps<TOps> ops, TOps prefix) =>
         DataResult<TOps>.Success(ops.CreateDouble(input));

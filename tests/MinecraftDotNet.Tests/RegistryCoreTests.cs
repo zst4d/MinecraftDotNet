@@ -59,13 +59,43 @@ public class RegistryCoreTests
         Assert.Throws<ArgumentNullException>(() => ResourceKey.CreateRegistryKey<TestValue>(null!));
     }
 
-    // ---- RegistrationInfo ----
+    // ---- KnownPack / RegistrationInfo ----
+
+    [Fact]
+    public void KnownPack_metadata_matches_java()
+    {
+        KnownPack vanilla = KnownPack.Vanilla("core");
+
+        Assert.Equal("minecraft", KnownPack.VanillaNamespace);
+        Assert.Equal("minecraft", vanilla.Namespace);
+        Assert.Equal("core", vanilla.Id);
+        Assert.Equal(GameVersion.Minecraft, vanilla.Version);
+        Assert.True(vanilla.IsVanilla());
+        Assert.Equal("minecraft:core:" + GameVersion.Minecraft, vanilla.ToString());
+        Assert.Equal(new KnownPack("minecraft", "core", GameVersion.Minecraft), vanilla);
+
+        var custom = new KnownPack("test", "pack", "1.0");
+        Assert.False(custom.IsVanilla());
+        Assert.Equal("test:pack:1.0", custom.ToString());
+    }
 
     [Fact]
     public void RegistrationInfo_built_in_is_stable()
     {
         Assert.Same(Lifecycle.Stable, RegistrationInfo.BuiltIn.Lifecycle);
+        Assert.Null(RegistrationInfo.BuiltIn.KnownPackInfo);
         Assert.Equal(RegistrationInfo.BuiltIn, new RegistrationInfo(Lifecycle.Stable));
+        Assert.Equal(RegistrationInfo.BuiltIn, new RegistrationInfo(null, Lifecycle.Stable));
+    }
+
+    [Fact]
+    public void RegistrationInfo_stores_known_pack_metadata()
+    {
+        KnownPack knownPack = KnownPack.Vanilla("core");
+        var info = new RegistrationInfo(knownPack, Lifecycle.Stable);
+
+        Assert.Same(knownPack, info.KnownPackInfo);
+        Assert.Same(Lifecycle.Stable, info.Lifecycle);
     }
 
     // ---- MappedRegistry basics ----

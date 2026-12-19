@@ -34,6 +34,11 @@ public class Batch3HelpersTests
         Assert.Same(Direction.Axis.Y, Direction.Axis.ValueOf("Y"));
         Assert.Same(Direction.Plane.Horizontal, Direction.Axis.X.GetPlane());
         Assert.Same(Direction.Plane.Vertical, Direction.Axis.Y.GetPlane());
+        Assert.Equal("HORIZONTAL", Direction.Plane.Horizontal.ToString());
+        Assert.Equal("VERTICAL", Direction.Plane.Vertical.ToString());
+        Assert.Same(Direction.Plane.Horizontal, Direction.Plane.ValueOf("HORIZONTAL"));
+        Assert.Same(Direction.Plane.Vertical, Direction.Plane.ValueOf("VERTICAL"));
+        Assert.Throws<ArgumentException>(() => Direction.Plane.ValueOf("Horizontal"));
         Assert.True(Direction.Axis.Z.Choose(true, false, true));
         Assert.False(Direction.Axis.Y.Choose(true, false, true));
         Assert.Same(Direction.East, Direction.Get(Direction.AxisDirection.Positive, Direction.Axis.X));
@@ -101,6 +106,23 @@ public class Batch3HelpersTests
         string root = Path.GetTempPath();
         string expected = Path.GetFullPath(Path.Combine(root, "minecraft", "stone"));
         Assert.Equal(expected, id.ResolveAgainst(root));
+        // The returned path is the Java Path.resolve result: keeps . and ..,
+        // removes redundant and trailing separators.
+        var inside = Identifier.WithDefaultNamespace("a/../b");
+        Assert.Equal(Path.Combine(root, "minecraft", "a", "..", "b"), inside.ResolveAgainst(root));
+        Assert.Equal(
+            Path.Combine(root, "minecraft", "a", "b"),
+            Identifier.WithDefaultNamespace("a//b/").ResolveAgainst(root));
+        Assert.Equal(
+            Path.Combine(root, "minecraft", "a", ".."),
+            Identifier.WithDefaultNamespace("a/../").ResolveAgainst(root));
+        Assert.Equal(
+            Path.Combine(root, "minecraft", "."),
+            Identifier.WithDefaultNamespace("./").ResolveAgainst(root));
+        string trailingRoot = Path.Combine(root, "nested") + Path.DirectorySeparatorChar;
+        Assert.Equal(
+            Path.Combine(root, "nested", "minecraft", "stone"),
+            id.ResolveAgainst(trailingRoot));
         var evil = Identifier.FromNamespaceAndPath("minecraft", "..");
         // ".." path is valid identifier chars; resolution escapes? root/minecraft/.. = root -> allowed (equal root prefix check)
         // namespace ".." is invalid, so use path traversal via valid ".." segments:

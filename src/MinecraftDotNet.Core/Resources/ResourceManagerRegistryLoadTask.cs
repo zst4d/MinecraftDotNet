@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Core.Registries;
@@ -49,7 +50,7 @@ public class ResourceManagerRegistryLoadTask<T> : RegistryLoadTask<T>
                     ResourceKey<T> elementKey = ResourceKey.Create(
                         WritableRegistry.Key(),
                         lister.FileToId(resourceId));
-                    RegistrationInfo registrationInfo = RegistrationInfo.BuiltIn;
+                    RegistrationInfo registrationInfo = KnownPackRegistrationInfoCache.Get(resource.KnownPackInfo());
                     PendingRegistration pending = new(
                         elementKey,
                         PendingRegistration.LoadFromResource(Data.ElementCodec, ops, elementKey, resource),
@@ -123,6 +124,26 @@ public class ResourceManagerRegistryLoadTask<T> : RegistryLoadTask<T>
                 completion.SetException(exception);
             }
         });
-        return completion.Task;
+                return completion.Task;
+    }
+}
+
+internal static class KnownPackRegistrationInfoCache
+{
+    private static readonly ConcurrentDictionary<KnownPack, RegistrationInfo> Cache = new();
+    private static readonly RegistrationInfo NoKnownPackRegistrationInfo = new(null, Lifecycle.Experimental);
+
+    public static RegistrationInfo Get(KnownPack? knownPackInfo)
+    {
+        if (knownPackInfo is null)
+        {
+            return NoKnownPackRegistrationInfo;
+        }
+
+        // Java 26.3 maps KnownPack::isVanilla and then maps any present value to
+        // Lifecycle.stable(); only an empty Optional falls back to experimental.
+        return Cache.GetOrAdd(
+            knownPackInfo,
+            static info => new RegistrationInfo(info, Lifecycle.Stable));
     }
 }

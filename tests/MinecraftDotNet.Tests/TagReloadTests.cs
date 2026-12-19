@@ -288,6 +288,23 @@ public class TagReloadTests
     }
 
     [Fact]
+    public void TagLoader_keeps_empty_builder_for_valid_json_with_invalid_tag_structure()
+    {
+        // Java creates the builder after JSON parsing and before TagFile codec parsing.
+        var manager = new InMemoryResourceManager(
+            Resource("pack", "tags/test/malformed_tag.json", "{\"values\":42}"));
+        var loader = new TagLoader<string>(new FixedLookup(new Dictionary<Identifier, string>()), "tags/test");
+
+        IReadOnlyDictionary<Identifier, List<TagLoader.EntryWithSource>> loaded = loader.Load(manager);
+        Assert.True(loaded.ContainsKey(Identifier.Parse("test:malformed_tag")));
+        Assert.Empty(loaded[Identifier.Parse("test:malformed_tag")]);
+
+        IReadOnlyDictionary<Identifier, List<string>> built = loader.Build(loaded);
+        Assert.True(built.ContainsKey(Identifier.Parse("test:malformed_tag")));
+        Assert.Empty(built[Identifier.Parse("test:malformed_tag")]);
+    }
+
+    [Fact]
     public void TagLoader_builds_dependencies_optional_entries_and_drops_missing_required_entries()
     {
         var manager = new InMemoryResourceManager(

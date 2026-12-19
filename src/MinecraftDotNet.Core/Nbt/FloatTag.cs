@@ -47,7 +47,7 @@ public sealed class FloatTag : NumericTag, IEquatable<FloatTag>
 
     public int IntValue() => Util.Mth.Floor(Value);
 
-    public long LongValue() => (long)Value;
+    public long LongValue() => Util.Mth.DoubleToLong(Value);
 
     public float FloatValue() => Value;
 

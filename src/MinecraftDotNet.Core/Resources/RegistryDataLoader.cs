@@ -100,8 +100,7 @@ public static class RegistryDataLoader
         CrashReport report = CrashReport.ForThrowable(
             new InvalidOperationException("Failed to load registries due to errors"),
             "Registry Loading");
-        CrashReportCategory category = report.AddCategory("Loading errors");
-        category.SetDetail("Count", () => loadingErrors.Count.ToString());
+        CrashReportCategory category = report.AddCategory("Loading info");
         category.SetDetail("Errors", () => string.Concat(loadingErrors
             .OrderBy(pair => pair.Key.Registry)
             .ThenBy(pair => pair.Key.Identifier)
@@ -111,7 +110,7 @@ public static class RegistryDataLoader
 
     private static void PrintDetails(IDictionary<IResourceKey, Exception> loadingErrors)
     {
-        foreach (IGrouping<IResourceKey, KeyValuePair<IResourceKey, Exception>> group in
+        foreach (IGrouping<Identifier, KeyValuePair<IResourceKey, Exception>> group in
                  loadingErrors.GroupBy(pair => pair.Key.Registry).OrderBy(group => group.Key))
         {
             Console.Error.WriteLine("> Errors in registry " + group.Key + ":");

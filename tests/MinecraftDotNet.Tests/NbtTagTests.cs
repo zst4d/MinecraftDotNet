@@ -169,6 +169,20 @@ public class NbtTagTests
         Assert.Equal(int.MaxValue, FloatTag.ValueOf(1e30F).IntValue());
         Assert.Equal(int.MinValue, DoubleTag.ValueOf(-1e30).IntValue());
         Assert.Equal(0, FloatTag.ValueOf(float.NaN).IntValue());
+
+        // longValue also follows Java narrowing: NaN -> 0, infinity/range -> saturation.
+        Assert.Equal(0L, FloatTag.ValueOf(float.NaN).LongValue());
+        Assert.Equal(0L, DoubleTag.ValueOf(double.NaN).LongValue());
+        Assert.Equal(long.MaxValue, FloatTag.ValueOf(float.PositiveInfinity).LongValue());
+        Assert.Equal(long.MinValue, FloatTag.ValueOf(float.NegativeInfinity).LongValue());
+        Assert.Equal(long.MaxValue, DoubleTag.ValueOf(double.PositiveInfinity).LongValue());
+        Assert.Equal(long.MinValue, DoubleTag.ValueOf(double.NegativeInfinity).LongValue());
+        Assert.Equal(long.MaxValue, DoubleTag.ValueOf(1e30).LongValue());
+        Assert.Equal(-1L, DoubleTag.ValueOf(-0.5).LongValue());
+        Assert.Equal(3L, ((Tag)FloatTag.ValueOf(3.7F)).AsLong());
+        Assert.Equal(-4L, ((Tag)DoubleTag.ValueOf(-3.7)).AsLong());
+        Assert.Equal(0L, ((Tag)FloatTag.ValueOf(float.NaN)).AsLong());
+        Assert.Equal(long.MaxValue, ((Tag)DoubleTag.ValueOf(double.PositiveInfinity)).AsLong());
     }
 
     [Fact]
@@ -218,6 +232,21 @@ public class NbtTagTests
         Assert.Equal("NaNd", DoubleTag.ValueOf(double.NaN).ToString());
         Assert.Equal("Infinityd", DoubleTag.ValueOf(double.PositiveInfinity).ToString());
         Assert.Equal("1.5d", DoubleTag.ValueOf(1.5).ToString());
+        // Java plain/scientific threshold is exponent -3 <= x < 7.
+        Assert.Equal("123456.0d", DoubleTag.ValueOf(123456.0).ToString());
+        Assert.Equal("1.23E-4d", DoubleTag.ValueOf(0.000123).ToString());
+        Assert.Equal("12345.5d", DoubleTag.ValueOf(12345.5).ToString());
+        Assert.Equal("1.2345E7d", DoubleTag.ValueOf(12345000.0).ToString());
+        Assert.Equal("0.001d", DoubleTag.ValueOf(0.001).ToString());
+        Assert.Equal("123456.0f", FloatTag.ValueOf(123456.0F).ToString());
+        Assert.Equal("1.23E-4f", FloatTag.ValueOf(0.000123F).ToString());
+        Assert.Equal("1.2345E7f", FloatTag.ValueOf(12345000.0F).ToString());
+        Assert.Equal("4.9E-324d", DoubleTag.ValueOf(double.Epsilon).ToString());
+        Assert.Equal("9.9E-324d", DoubleTag.ValueOf(1e-323).ToString());
+        Assert.Equal("1.4E-45f", FloatTag.ValueOf(float.Epsilon).ToString());
+        Assert.Equal("9.8E-45f", FloatTag.ValueOf(1e-44F).ToString());
+        Assert.Equal("1.7976931348623157E308d", DoubleTag.ValueOf(double.MaxValue).ToString());
+        Assert.Equal("3.4028235E38f", FloatTag.ValueOf(float.MaxValue).ToString());
     }
 
     [Fact]

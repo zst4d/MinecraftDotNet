@@ -29,7 +29,106 @@ public class RegistryDataLoaderTests
         Assert.Equal(Identifier.Parse("minecraft:foo"), entry.Value);
     }
 
-    private sealed record ResourceEntry(string PackId, Identifier Location, string Content);
+    [Fact]
+    public async Task RegistryDataLoader_uses_known_pack_metadata_for_stable_registration_info()
+    {
+        KnownPack knownPack = KnownPack.Vanilla("core");
+        var manager = new InMemoryResourceManager(
+            new ResourceEntry("vanilla", Identifier.Parse("test:custom_stat/foo.json"), "\"minecraft:foo\"", knownPack),
+            new ResourceEntry("vanilla", Identifier.Parse("test:custom_stat/bar.json"), "\"minecraft:bar\"", knownPack));
+        var data = new RegistryData<Identifier>(Registries.CustomStat, Identifier.Codec);
+
+        RegistryAccess.Frozen access = await RegistryDataLoader.Load(
+            manager,
+            Array.Empty<HolderLookup.IRegistryLookup>(),
+            new[] { data });
+
+        Registry<Identifier> registry = access.LookupOrThrow(Registries.CustomStat);
+        Assert.Same(Lifecycle.Stable, registry.RegistryLifecycle());
+
+        RegistrationInfo fooInfo = registry.GetRegistrationInfo(
+            ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:foo")))!;
+        RegistrationInfo barInfo = registry.GetRegistrationInfo(
+            ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:bar")))!;
+
+        Assert.Same(knownPack, fooInfo.KnownPackInfo);
+        Assert.Same(Lifecycle.Stable, fooInfo.Lifecycle);
+        Assert.Same(fooInfo, barInfo);
+    }
+
+    [Fact]
+    public async Task RegistryDataLoader_uses_experimental_registration_info_without_known_pack()
+    {
+        var manager = new InMemoryResourceManager(
+            new ResourceEntry("test", Identifier.Parse("test:custom_stat/foo.json"), "\"minecraft:foo\""),
+            new ResourceEntry("test", Identifier.Parse("test:custom_stat/bar.json"), "\"minecraft:bar\""));
+        var data = new RegistryData<Identifier>(Registries.CustomStat, Identifier.Codec);
+
+        RegistryAccess.Frozen access = await RegistryDataLoader.Load(
+            manager,
+            Array.Empty<HolderLookup.IRegistryLookup>(),
+            new[] { data });
+
+        Registry<Identifier> registry = access.LookupOrThrow(Registries.CustomStat);
+        Assert.Same(Lifecycle.Experimental, registry.RegistryLifecycle());
+
+        RegistrationInfo fooInfo = registry.GetRegistrationInfo(
+            ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:foo")))!;
+        RegistrationInfo barInfo = registry.GetRegistrationInfo(
+            ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:bar")))!;
+
+        Assert.Null(fooInfo.KnownPackInfo);
+        Assert.Same(Lifecycle.Experimental, fooInfo.Lifecycle);
+        Assert.NotEqual(RegistrationInfo.BuiltIn, fooInfo);
+        Assert.Same(fooInfo, barInfo);
+    }
+
+    [Fact]
+    public void Resource_stores_known_pack_metadata()
+    {
+        KnownPack knownPack = KnownPack.Vanilla("core");
+        var resource = new Resource(
+            "vanilla",
+            knownPack,
+            () => new MemoryStream(Encoding.UTF8.GetBytes("{}")));
+        var plain = new Resource("test", () => new MemoryStream(Encoding.UTF8.GetBytes("{}")));
+
+        Assert.Equal("vanilla", resource.SourcePackId());
+        Assert.Same(knownPack, resource.KnownPackInfo());
+        Assert.Equal("test", plain.SourcePackId());
+        Assert.Null(plain.KnownPackInfo());
+    }
+
+    [Fact]
+    public async Task RegistryDataLoader_reports_loading_errors_in_java_crash_category()
+    {
+        var manager = new InMemoryResourceManager(
+            new ResourceEntry("test", Identifier.Parse("test:custom_stat/foo.json"), "{bad"));
+        var data = new RegistryData<Identifier>(Registries.CustomStat, Identifier.Codec);
+
+        ReportedException error = await Assert.ThrowsAsync<ReportedException>(() =>
+            RegistryDataLoader.Load(
+                manager,
+                Array.Empty<HolderLookup.IRegistryLookup>(),
+                new[] { data }));
+
+        Assert.Equal("Registry Loading", error.Report.Title);
+        Assert.Equal("Failed to load registries due to errors", error.Report.Exception.Message);
+        string details = error.Report.GetDetails();
+        Assert.Contains("Loading info:", details, StringComparison.Ordinal);
+        Assert.Contains("Errors:", details, StringComparison.Ordinal);
+        Assert.DoesNotContain("Count:", details, StringComparison.Ordinal);
+        Assert.Contains(
+            "minecraft:custom_stat/test:foo: Failed to parse test:foo from pack test",
+            details,
+            StringComparison.Ordinal);
+    }
+
+    private sealed record ResourceEntry(
+        string PackId,
+        Identifier Location,
+        string Content,
+        KnownPack? KnownPackInfo = null);
 
     private sealed class InMemoryResourceManager : ResourceManager
     {
@@ -110,6 +209,6 @@ public class RegistryDataLoaderTests
             location.Path.StartsWith(directory + "/", StringComparison.Ordinal);
 
         private static Resource ToResource(ResourceEntry entry) =>
-            new(entry.PackId, () => new MemoryStream(Encoding.UTF8.GetBytes(entry.Content)));
+            new(entry.PackId, entry.KnownPackInfo, () => new MemoryStream(Encoding.UTF8.GetBytes(entry.Content)));
     }
 }

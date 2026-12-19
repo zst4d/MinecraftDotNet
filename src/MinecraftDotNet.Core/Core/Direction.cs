@@ -392,16 +392,18 @@ public sealed class Direction : Directional, StringRepresentable
     /// <summary>Port of <c>Direction.Plane</c>: the horizontal or vertical set of directions.</summary>
     public sealed class Plane : IEnumerable<Direction>
     {
-        public static readonly Plane Horizontal = new([North, East, South, West], [Axis.X, Axis.Z]);
-        public static readonly Plane Vertical = new([Up, Down], [Axis.Y]);
+        public static readonly Plane Horizontal = new("HORIZONTAL", [North, East, South, West], [Axis.X, Axis.Z]);
+        public static readonly Plane Vertical = new("VERTICAL", [Up, Down], [Axis.Y]);
 
         private static readonly Plane[] AllValues = [Horizontal, Vertical];
 
+        private readonly string _enumName;
         private readonly Direction[] _faces;
         private readonly Axis[] _axes;
 
-        private Plane(Direction[] faces, Axis[] axes)
+        private Plane(string enumName, Direction[] faces, Axis[] axes)
         {
+            _enumName = enumName;
             _faces = faces;
             _axes = axes;
         }
@@ -432,12 +434,12 @@ public sealed class Direction : Directional, StringRepresentable
             ArgumentNullException.ThrowIfNull(name);
             foreach (Plane plane in AllValues)
             {
-                if (plane.ToString() == name) return plane;
+                if (plane._enumName == name) return plane;
             }
             throw new ArgumentException("No enum constant Direction.Plane." + name, nameof(name));
         }
 
-        public override string ToString() => ReferenceEquals(this, Horizontal) ? nameof(Horizontal) : nameof(Vertical);
+        public override string ToString() => _enumName;
     }
 
     public static Direction? ByName(string? name) =>
