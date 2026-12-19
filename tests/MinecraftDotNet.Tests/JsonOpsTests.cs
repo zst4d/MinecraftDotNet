@@ -116,11 +116,31 @@ public sealed class JsonOpsTests
 
         public TestMapLike(IReadOnlyList<Pair<JsonNode, JsonNode>> entries) => _entries = entries;
 
-        public override JsonNode? Get(JsonNode key) =>
-            _entries.FirstOrDefault(entry => JsonNode.DeepEquals(entry.First, key)).Second;
+        public override JsonNode? Get(JsonNode key)
+        {
+            foreach (Pair<JsonNode, JsonNode> entry in _entries)
+            {
+                if (JsonNode.DeepEquals(entry.First, key))
+                {
+                    return entry.Second;
+                }
+            }
 
-        public override JsonNode? Get(string key) =>
-            _entries.FirstOrDefault(entry => entry.First?.GetValue<string>() == key).Second;
+            return null;
+        }
+
+        public override JsonNode? Get(string key)
+        {
+            foreach (Pair<JsonNode, JsonNode> entry in _entries)
+            {
+                if (entry.First.GetValue<string>() == key)
+                {
+                    return entry.Second;
+                }
+            }
+
+            return null;
+        }
 
         public override IEnumerable<Pair<JsonNode, JsonNode>> Entries() => _entries;
 
