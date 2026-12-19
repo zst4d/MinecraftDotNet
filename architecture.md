@@ -43,7 +43,7 @@ MinecraftDotNet.slnx
         └── Integrated-server host
 ```
 
-The repository implements only the Core primitives, NBT tag types, and SDL3 window shell shown by the compatibility matrix so far. The tree above is a logical target; split projects further when real dependency boundaries justify it. Avoid creating empty projects or abstractions solely to match this diagram.
+The repository implements only the Core primitives, NBT tags/codecs with binary read/write, registry and holder foundations, and SDL3 window shell shown by the compatibility matrix so far. The tree above is a logical target; split projects further when real dependency boundaries justify it. Avoid creating empty projects or abstractions solely to match this diagram.
 
 ## Dependency direction
 

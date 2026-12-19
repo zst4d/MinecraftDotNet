@@ -1,4 +1,5 @@
 using System.Globalization;
+using MinecraftDotNet.Serialization;
 using IOPath = System.IO.Path;
 
 namespace MinecraftDotNet.Resources;
@@ -25,8 +26,9 @@ namespace MinecraftDotNet.Resources;
 /// <c>resolveAgainst(Path)</c> maps Java <c>java.nio.file.Path</c> resolution to
 /// <see cref="IOPath.GetFullPath(string)"/> string handling: the namespace and path
 /// are joined under the root, normalized, and must stay under the normalized root.
-/// Not yet ported: the DataFixerUpper <c>CODEC</c>, the Netty <c>STREAM_CODEC</c>,
-/// and the Brigadier <c>read</c> overloads. See <c>docs/COMPATIBILITY.md</c>.
+/// Ported: the DataFixerUpper codec (<see cref="Codec"/>) and <see cref="Read"/>.
+/// Not ported: the Netty <c>STREAM_CODEC</c> and the Brigadier <c>read</c> overloads.
+/// See <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
 public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
@@ -35,6 +37,10 @@ public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
     public const string DefaultNamespace = "minecraft";
     public const string RealmsNamespace = "realms";
     public const string AllowedNamespaceCharacters = "[a-z0-9_.-]";
+
+    /// <summary>Java <c>Identifier.CODEC</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Identifier> Codec =
+        MinecraftDotNet.Serialization.Codec.String.ComapFlatMap(Read, id => id.ToString()).Stable();
 
     private readonly string _namespace;
     private readonly string _path;
@@ -61,6 +67,23 @@ public sealed class Identifier : IEquatable<Identifier>, IComparable<Identifier>
     {
         ArgumentNullException.ThrowIfNull(identifier);
         return BySeparator(identifier, NamespaceSeparator);
+    }
+
+    /// <summary>
+    /// Java <c>Identifier.read(String)</c>: parses an identifier or returns the
+    /// Java-compatible error result.
+    /// </summary>
+    public static DataResult<Identifier> Read(string input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        try
+        {
+            return DataResult<Identifier>.Success(Parse(input));
+        }
+        catch (IdentifierException ex)
+        {
+            return DataResult<Identifier>.Error(() => "Not a valid resource location: " + input + " " + ex.Message);
+        }
     }
 
     public static Identifier WithDefaultNamespace(string path)

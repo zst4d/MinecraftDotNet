@@ -19,7 +19,8 @@ namespace MinecraftDotNet.World.Level.Block;
 /// as Java returns a fresh array per call. Use <see cref="ValueOf"/> for the Java
 /// enum constant name (for example <c>"NONE"</c>); <see cref="ByName(string?)"/>
 /// looks up the serialized name instead.
-/// Not yet ported: codecs, and <c>symbol()</c> (needs <c>Component</c>). Null arguments throw
+/// Ported: <see cref="Codec"/> and <see cref="LegacyCodec"/>. Not yet ported:
+/// <c>symbol()</c> (needs <c>Component</c>). Null arguments throw
 /// <see cref="ArgumentNullException"/> where Java throws
 /// <see cref="NullReferenceException"/>. See <c>docs/COMPATIBILITY.md</c>.
 /// </remarks>
@@ -30,6 +31,14 @@ public sealed class Mirror : StringRepresentable
     public static readonly Mirror FrontBack = new("FRONT_BACK", "front_back", OctahedralGroup.InvertX);
 
     private static readonly Mirror[] AllValues = [None, LeftRight, FrontBack];
+
+    /// <summary>Java <c>Mirror.CODEC</c>.</summary>
+    public static readonly StringRepresentable.EnumCodec<Mirror> Codec =
+        StringRepresentable.FromEnum(() => AllValues);
+
+    /// <summary>Java <c>Mirror.LEGACY_CODEC</c> (deprecated): decodes enum constant names.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Mirror> LegacyCodec =
+        ExtraCodecs.LegacyEnum<Mirror>(ValueOf);
 
     /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
     public static Mirror[] Values => (Mirror[])AllValues.Clone();

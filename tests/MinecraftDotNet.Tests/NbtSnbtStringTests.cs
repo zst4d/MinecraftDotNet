@@ -101,6 +101,14 @@ public class NbtSnbtStringTests
     }
 
     [Fact]
+    public void Control_characters_use_java_snbt_escapes()
+    {
+        const string input = "\u0000\u0006\b\t\n\u000B\f\r\u001F\u007F";
+        Assert.Equal("\"\\x00\\x06\\b\\t\\n\\x0B\\f\\r\\x1F\u007F\"", StringTag.QuoteAndEscape(input));
+        Assert.Equal("\\x00\\x06\\b\\t\\n\\x0B\\f\\r\\x1F\u007F", StringTag.EscapeWithoutQuotes(input));
+    }
+
+    [Fact]
     public void StringTag_empty_is_shared_and_null_throws()
     {
         Assert.Same(StringTag.ValueOf(""), StringTag.ValueOf(""));

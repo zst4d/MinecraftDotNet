@@ -45,7 +45,7 @@ dotnet build MinecraftDotNet.slnx
 dotnet test MinecraftDotNet.slnx
 ```
 
-The solution currently contains shared Core primitives, NBT tag types, and a thin SDL3 window shell. Game systems will be ported incrementally; this is not yet a playable client.
+The solution currently contains shared Core primitives, NBT tags/codecs with binary read/write, registry and holder foundations, and a thin SDL3 window shell. Game systems will be ported incrementally; this is not yet a playable client.
 
 ## AI-assisted development
 

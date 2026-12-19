@@ -1,3 +1,5 @@
+using MinecraftDotNet.Serialization;
+
 namespace MinecraftDotNet.Nbt;
 
 /// <summary>
@@ -11,13 +13,27 @@ namespace MinecraftDotNet.Nbt;
 /// numeric rules as Java.
 /// </para>
 /// <para>
-/// Not yet ported: the codec methods (<c>Store</c> / <c>Read</c> and the
-/// <c>CODEC</c> field). They need the Phase 4 codec types.
+/// Codec methods (<c>Store</c> / <c>Read</c>) and <see cref="Codec"/> are ported.
 /// </para>
 /// </remarks>
 public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
 {
-    public static readonly TagType Type = new(Tag.TagCompound, "COMPOUND", "TAG_Compound");
+    public static readonly TagType Type = new(Tag.TagCompound, "COMPOUND", "TAG_Compound", Load, Parse, Skip);
+
+    public static readonly Codec<CompoundTag> Codec = global::MinecraftDotNet.Serialization.Codec.Passthrough.ComapFlatMap(
+        dynamic =>
+        {
+            Tag tag = dynamic.Convert(NbtOps.Instance).Value;
+            if (tag is CompoundTag compound)
+            {
+                return ReferenceEquals(compound, dynamic.Value)
+                    ? DataResult<CompoundTag>.Success(compound.Copy())
+                    : DataResult<CompoundTag>.Success(compound);
+            }
+
+            return DataResult<CompoundTag>.Error(() => $"Not a compound tag: {tag}");
+        },
+        compound => new Dynamic<Tag>(NbtOps.Instance, compound.Copy()));
 
     private const int SelfSizeInBytes = 48;
     private const int MapEntrySizeInBytes = 36;
@@ -60,10 +76,72 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
         return size;
     }
 
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        foreach (KeyValuePair<string, Tag> entry in _tags)
+        {
+            sbyte id = entry.Value.GetId();
+            NbtBinary.WriteByte(output, id);
+            if (id != Tag.TagEnd)
+            {
+                NbtBinary.WriteUtf(output, entry.Key);
+                entry.Value.Write(output);
+            }
+        }
+
+        NbtBinary.WriteByte(output, Tag.TagEnd);
+    }
+
     public void Accept(TagVisitor visitor)
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitCompound(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        foreach (KeyValuePair<string, Tag> entry in _tags)
+        {
+            Tag value = entry.Value;
+            TagType type = value.GetType();
+            switch (visitor.VisitEntry(type))
+            {
+                case StreamTagVisitor.EntryResult.Halt:
+                    return StreamTagVisitor.ValueResult.Halt;
+                case StreamTagVisitor.EntryResult.Break:
+                    return visitor.VisitContainerEnd();
+                case StreamTagVisitor.EntryResult.Skip:
+                    break;
+                default:
+                    switch (visitor.VisitEntry(type, entry.Key))
+                    {
+                        case StreamTagVisitor.EntryResult.Halt:
+                            return StreamTagVisitor.ValueResult.Halt;
+                        case StreamTagVisitor.EntryResult.Break:
+                            return visitor.VisitContainerEnd();
+                        case StreamTagVisitor.EntryResult.Skip:
+                            break;
+                        default:
+                            switch (value.Accept(visitor))
+                            {
+                                case StreamTagVisitor.ValueResult.Halt:
+                                    return StreamTagVisitor.ValueResult.Halt;
+                                case StreamTagVisitor.ValueResult.Break:
+                                    return visitor.VisitContainerEnd();
+                                default:
+                                    break;
+                            }
+
+                            break;
+                    }
+
+                    break;
+            }
+        }
+
+        return visitor.VisitContainerEnd();
     }
 
     CompoundTag? Tag.AsCompound() => this;
@@ -209,6 +287,54 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
     internal CompoundTag ShallowCopy() =>
         new(new Dictionary<string, Tag>(_tags, StringComparer.Ordinal));
 
+    public void Store<T>(string name, Codec<T> codec, T value) =>
+        Store(name, codec, NbtOps.Instance, value);
+
+    public void StoreNullable<T>(string name, Codec<T> codec, T? value)
+    {
+        if (value is not null)
+        {
+            Store(name, codec, value);
+        }
+    }
+
+    public void Store<T>(string name, Codec<T> codec, DynamicOps<Tag> ops, T value) =>
+        Put(name, codec.EncodeStart(ops, value).GetOrThrow());
+
+    public void StoreNullable<T>(string name, Codec<T> codec, DynamicOps<Tag> ops, T? value)
+    {
+        if (value is not null)
+        {
+            Store(name, codec, ops, value);
+        }
+    }
+
+    public void Store<T>(MapCodec<T> codec, T value) =>
+        Store(codec, NbtOps.Instance, value);
+
+    public void Store<T>(MapCodec<T> codec, DynamicOps<Tag> ops, T value) =>
+        Merge((CompoundTag)codec.EncodeStart(ops, value).GetOrThrow());
+
+    public T? Read<T>(string name, Codec<T> codec) =>
+        Read(name, codec, NbtOps.Instance);
+
+    public T? Read<T>(string name, Codec<T> codec, DynamicOps<Tag> ops)
+    {
+        Tag? tag = Get(name);
+        if (tag is null)
+        {
+            return default;
+        }
+
+        return codec.Parse(ops, tag).ResultOrPartial();
+    }
+
+    public T? Read<T>(MapCodec<T> codec) =>
+        Read(codec, NbtOps.Instance);
+
+    public T? Read<T>(MapCodec<T> codec, DynamicOps<Tag> ops) =>
+        codec.Decode(ops, ops.GetMap(this).GetOrThrow()).ResultOrPartial();
+
     /// <summary>
     /// Merges another compound into this one. Nested compounds merge recursively;
     /// every other value is copied.
@@ -269,4 +395,141 @@ public sealed class CompoundTag : Tag, IEquatable<CompoundTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            return ParseCompound(input, output, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
+
+    private static StreamTagVisitor.ValueResult ParseCompound(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(48L);
+        sbyte tagTypeId;
+        while ((tagTypeId = NbtBinary.ReadByte(input)) != Tag.TagEnd)
+        {
+            TagType tagType = TagTypes.GetType(tagTypeId);
+            switch (output.VisitEntry(tagType))
+            {
+                case StreamTagVisitor.EntryResult.Halt:
+                    return StreamTagVisitor.ValueResult.Halt;
+                case StreamTagVisitor.EntryResult.Break:
+                    NbtBinary.SkipString(input);
+                    tagType.Skip(input, accounter);
+                    SkipRemainingEntries(input, accounter);
+                    return output.VisitContainerEnd();
+                case StreamTagVisitor.EntryResult.Skip:
+                    NbtBinary.SkipString(input);
+                    tagType.Skip(input, accounter);
+                    continue;
+                default:
+                    string key = ReadString(input, accounter);
+                    switch (output.VisitEntry(tagType, key))
+                    {
+                        case StreamTagVisitor.EntryResult.Halt:
+                            return StreamTagVisitor.ValueResult.Halt;
+                        case StreamTagVisitor.EntryResult.Break:
+                            tagType.Skip(input, accounter);
+                            SkipRemainingEntries(input, accounter);
+                            return output.VisitContainerEnd();
+                        case StreamTagVisitor.EntryResult.Skip:
+                            tagType.Skip(input, accounter);
+                            continue;
+                        default:
+                            accounter.AccountBytes(36L);
+                            switch (tagType.Parse(input, output, accounter))
+                            {
+                                case StreamTagVisitor.ValueResult.Halt:
+                                    return StreamTagVisitor.ValueResult.Halt;
+                                case StreamTagVisitor.ValueResult.Break:
+                                default:
+                                    break;
+                            }
+
+                            break;
+                    }
+
+                    break;
+            }
+        }
+
+        return output.VisitContainerEnd();
+    }
+
+    private static void SkipRemainingEntries(Stream input, NbtAccounter accounter)
+    {
+        sbyte tagTypeId;
+        while ((tagTypeId = NbtBinary.ReadByte(input)) != Tag.TagEnd)
+        {
+            NbtBinary.SkipString(input);
+            TagTypes.GetType(tagTypeId).Skip(input, accounter);
+        }
+    }
+
+    private static void Skip(Stream input, NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            SkipRemainingEntries(input, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.PushDepth();
+        try
+        {
+            return LoadCompound(input, accounter);
+        }
+        finally
+        {
+            accounter.PopDepth();
+        }
+    }
+
+    private static CompoundTag LoadCompound(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(48L);
+        var values = new Dictionary<string, Tag>(StringComparer.Ordinal);
+        sbyte tagType;
+        while ((tagType = NbtBinary.ReadByte(input)) != Tag.TagEnd)
+        {
+            string key = ReadString(input, accounter);
+            Tag tag = TagTypes.GetType(tagType).Load(input, accounter);
+            if (!values.ContainsKey(key))
+            {
+                accounter.AccountBytes(36L);
+            }
+
+            values[key] = tag;
+        }
+
+        return new CompoundTag(values);
+    }
+
+    private static string ReadString(Stream input, NbtAccounter accounter)
+    {
+        string key = NbtBinary.ReadUtf(input);
+        accounter.AccountBytes(28L);
+        accounter.AccountBytes(2L, key.Length);
+        return key;
+    }
 }

@@ -39,6 +39,10 @@ public sealed class Direction : Directional, StringRepresentable
 
         private static readonly Axis[] AllValues = [X, Y, Z];
 
+        /// <summary>Java <c>Direction.Axis.CODEC</c>.</summary>
+        public static readonly StringRepresentable.EnumCodec<Axis> Codec =
+            StringRepresentable.FromEnum(() => AllValues);
+
         private readonly string _enumName;
         private readonly string _name;
         private readonly int _ordinal;
@@ -148,6 +152,28 @@ public sealed class Direction : Directional, StringRepresentable
     private static readonly Direction[] By2DData = [South, West, North, East];
     private static readonly Axis[] YxzAxisOrder = [Axis.Y, Axis.X, Axis.Z];
     private static readonly Axis[] YzxAxisOrder = [Axis.Y, Axis.Z, Axis.X];
+
+    /// <summary>Java <c>Direction.CODEC</c>.</summary>
+    public static readonly StringRepresentable.EnumCodec<Direction> Codec =
+        StringRepresentable.FromEnum(() => AllValues);
+
+    /// <summary>Java <c>Direction.VERTICAL_CODEC</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Direction> VerticalCodec =
+        Codec.Validate(static direction => direction.GetAxis().IsVertical()
+            ? MinecraftDotNet.Serialization.DataResult<Direction>.Success(direction)
+            : MinecraftDotNet.Serialization.DataResult<Direction>.Error(() => "Expected a vertical direction"));
+
+    /// <summary>Java <c>Direction.LEGACY_ID_CODEC</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Direction> LegacyIdCodec =
+        MinecraftDotNet.Serialization.Codec.Byte.Xmap(
+            static data => From3DDataValue(data),
+            static direction => unchecked((sbyte)direction.Get3DDataValue()));
+
+    /// <summary>Java <c>Direction.LEGACY_ID_CODEC_2D</c>.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Direction> LegacyIdCodec2D =
+        MinecraftDotNet.Serialization.Codec.Byte.Xmap(
+            static data => From2DDataValue(data),
+            static direction => unchecked((sbyte)direction.Get2DDataValue()));
 
     /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
     public static Direction[] Values => (Direction[])AllValues.Clone();

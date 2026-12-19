@@ -4,7 +4,7 @@ namespace MinecraftDotNet.Nbt;
 /// <remarks>Port of the Java 26.3 <c>net.minecraft.nbt.ShortTag</c> record.</remarks>
 public sealed class ShortTag : NumericTag, IEquatable<ShortTag>
 {
-    public static readonly TagType Type = new(Tag.TagShort, "SHORT", "TAG_Short");
+    public static readonly TagType Type = new(Tag.TagShort, "SHORT", "TAG_Short", Load, Parse, 2);
 
     private const int Low = -128;
     private const int High = 1024;
@@ -46,6 +46,18 @@ public sealed class ShortTag : NumericTag, IEquatable<ShortTag>
         visitor.VisitShort(this);
     }
 
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        return visitor.Visit(Value);
+    }
+
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteInt16(output, Value);
+    }
+
     public sbyte ByteValue() => unchecked((sbyte)(Value & 0xFF));
 
     public short ShortValue() => Value;
@@ -67,4 +79,19 @@ public sealed class ShortTag : NumericTag, IEquatable<ShortTag>
     public override int GetHashCode() => Value.GetHashCode();
 
     public override string ToString() => Value + "s";
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(10L);
+        return output.Visit(NbtBinary.ReadInt16(input));
+    }
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(10L);
+        return ValueOf(NbtBinary.ReadInt16(input));
+    }
 }

@@ -8,7 +8,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class IntArrayTag : CollectionTag, IEquatable<IntArrayTag>
 {
-    public static readonly TagType Type = new(Tag.TagIntArray, "INT[]", "TAG_Int_Array");
+    public static readonly TagType Type = new(Tag.TagIntArray, "INT[]", "TAG_Int_Array", Load, Parse, Skip);
 
     private int[] _data;
 
@@ -26,10 +26,26 @@ public sealed class IntArrayTag : CollectionTag, IEquatable<IntArrayTag>
 
     public int SizeInBytes() => 24 + 4 * _data.Length;
 
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteInt32(output, _data.Length);
+        foreach (int value in _data)
+        {
+            NbtBinary.WriteInt32(output, value);
+        }
+    }
+
     public void Accept(TagVisitor visitor)
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitIntArray(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        return visitor.Visit(_data);
     }
 
     /// <summary>The backing array. Java returns the live reference, not a copy.</summary>
@@ -99,6 +115,43 @@ public sealed class IntArrayTag : CollectionTag, IEquatable<IntArrayTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(24L);
+        int length = NbtBinary.ReadInt32(input);
+        accounter.AccountBytes(4L, length);
+        int[] data = new int[length];
+        for (int i = 0; i < length; i++)
+        {
+            data[i] = NbtBinary.ReadInt32(input);
+        }
+
+        return output.Visit(data);
+    }
+
+    private static void Skip(Stream input, NbtAccounter accounter)
+    {
+        int length = NbtBinary.ReadInt32(input);
+        NbtBinary.SkipBytes(input, unchecked(length * 4));
+    }
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(24L);
+        int length = NbtBinary.ReadInt32(input);
+        accounter.AccountBytes(4L, length);
+        int[] data = new int[length];
+        for (int i = 0; i < length; i++)
+        {
+            data[i] = NbtBinary.ReadInt32(input);
+        }
+
+        return new IntArrayTag(data);
+    }
 
     private static int[] Insert(int[] data, int index, int value)
     {

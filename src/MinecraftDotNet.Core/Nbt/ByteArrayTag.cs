@@ -8,7 +8,7 @@ namespace MinecraftDotNet.Nbt;
 /// </remarks>
 public sealed class ByteArrayTag : CollectionTag, IEquatable<ByteArrayTag>
 {
-    public static readonly TagType Type = new(Tag.TagByteArray, "BYTE[]", "TAG_Byte_Array");
+    public static readonly TagType Type = new(Tag.TagByteArray, "BYTE[]", "TAG_Byte_Array", Load, Parse, Skip);
 
     private byte[] _data;
 
@@ -26,10 +26,23 @@ public sealed class ByteArrayTag : CollectionTag, IEquatable<ByteArrayTag>
 
     public int SizeInBytes() => 24 + _data.Length;
 
+    public void Write(Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        NbtBinary.WriteInt32(output, _data.Length);
+        output.Write(_data, 0, _data.Length);
+    }
+
     public void Accept(TagVisitor visitor)
     {
         ArgumentNullException.ThrowIfNull(visitor);
         visitor.VisitByteArray(this);
+    }
+
+    public StreamTagVisitor.ValueResult Accept(StreamTagVisitor visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        return visitor.Visit(_data);
     }
 
     /// <summary>The backing array. Java returns the live reference, not a copy.</summary>
@@ -100,6 +113,35 @@ public sealed class ByteArrayTag : CollectionTag, IEquatable<ByteArrayTag>
     }
 
     public override string ToString() => SnbtPrinter.Print(this);
+
+    private static StreamTagVisitor.ValueResult Parse(
+        Stream input,
+        StreamTagVisitor output,
+        NbtAccounter accounter)
+    {
+        accounter.AccountBytes(24L);
+        int length = NbtBinary.ReadInt32(input);
+        accounter.AccountBytes(1L, length);
+        byte[] data = new byte[length];
+        input.ReadExactly(data);
+        return output.Visit(data);
+    }
+
+    private static void Skip(Stream input, NbtAccounter accounter)
+    {
+        int length = NbtBinary.ReadInt32(input);
+        NbtBinary.SkipBytes(input, length);
+    }
+
+    private static Tag Load(Stream input, NbtAccounter accounter)
+    {
+        accounter.AccountBytes(24L);
+        int length = NbtBinary.ReadInt32(input);
+        accounter.AccountBytes(1L, length);
+        byte[] data = new byte[length];
+        input.ReadExactly(data);
+        return new ByteArrayTag(data);
+    }
 
     private static byte[] Insert(byte[] data, int index, byte value)
     {

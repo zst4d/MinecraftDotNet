@@ -16,7 +16,8 @@ namespace MinecraftDotNet.World.Level.Block;
 /// as Java returns a fresh array per call. Use <see cref="ValueOf"/> for the Java
 /// enum constant name (for example <c>"NONE"</c>); <see cref="ByName(string?)"/>
 /// looks up the serialized name instead.
-/// Not yet ported: codecs / <c>STREAM_CODEC</c>.
+/// Ported: <see cref="Codec"/> and <see cref="LegacyCodec"/>.
+/// Not yet ported: <c>STREAM_CODEC</c>.
 /// Null arguments throw <see cref="ArgumentNullException"/> where Java throws
 /// <see cref="NullReferenceException"/>. See <c>docs/COMPATIBILITY.md</c>.
 /// </remarks>
@@ -29,6 +30,14 @@ public sealed class Rotation : StringRepresentable
 
     // NONE = 0, CLOCKWISE_90 = 1, CLOCKWISE_180 = 2, COUNTERCLOCKWISE_90 = 3.
     private static readonly Rotation[] AllValues = [None, Clockwise90, Clockwise180, CounterClockwise90];
+
+    /// <summary>Java <c>Rotation.CODEC</c>.</summary>
+    public static readonly StringRepresentable.EnumCodec<Rotation> Codec =
+        StringRepresentable.FromEnum(() => AllValues);
+
+    /// <summary>Java <c>Rotation.LEGACY_CODEC</c> (deprecated): decodes enum constant names.</summary>
+    public static readonly MinecraftDotNet.Serialization.Codec<Rotation> LegacyCodec =
+        ExtraCodecs.LegacyEnum<Rotation>(ValueOf);
 
     /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
     public static Rotation[] Values => (Rotation[])AllValues.Clone();
