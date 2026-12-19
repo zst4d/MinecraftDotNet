@@ -44,7 +44,7 @@ public class CrashReport
         foreach (CrashReportCategory category in _details)
         {
             category.GetDetails(builder);
-            builder.AppendLine();
+            builder.Append("\n\n");
         }
 
         return builder.ToString();
@@ -53,7 +53,9 @@ public class CrashReport
 
 public class CrashReportCategory
 {
-    private readonly Dictionary<string, Func<string>> _details = new();
+    private sealed record Entry(string Key, string Value);
+
+    private readonly List<Entry> _entries = new();
 
     public CrashReportCategory(string name)
     {
@@ -62,20 +64,47 @@ public class CrashReportCategory
 
     public string Name { get; }
 
-    public void SetDetail(string key, Func<string> value)
+    public CrashReportCategory SetDetail(string key, Func<string> callback)
     {
         ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(value);
-        _details[key] = value;
+        ArgumentNullException.ThrowIfNull(callback);
+        try
+        {
+            return SetDetail(key, callback());
+        }
+        catch (Exception exception)
+        {
+            return SetDetailError(key, exception);
+        }
+    }
+
+    public CrashReportCategory SetDetail(string key, object? value)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        string detail = value switch
+        {
+            null => "~~NULL~~",
+            Exception exception => "~~ERROR~~ " + exception.GetType().Name + ": " + (exception.Message ?? "null"),
+            _ => value.ToString() ?? "null",
+        };
+        _entries.Add(new Entry(key, detail));
+        return this;
+    }
+
+    public CrashReportCategory SetDetailError(string key, Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return SetDetail(key, (object)error);
     }
 
     public void GetDetails(StringBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.AppendLine(Name + ":");
-        foreach (KeyValuePair<string, Func<string>> detail in _details)
+        builder.Append("-- ").Append(Name).Append(" --\n");
+        builder.Append("Details:");
+        foreach (Entry entry in _entries)
         {
-            builder.Append(detail.Key).Append(": ").AppendLine(detail.Value());
+            builder.Append("\n\t").Append(entry.Key).Append(": ").Append(entry.Value);
         }
     }
 }

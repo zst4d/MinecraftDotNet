@@ -151,15 +151,79 @@ public class RegistryDataLoaderTests
                 new[] { data }));
 
         Assert.Equal("Registry Loading", error.Report.Title);
+        Assert.Equal("Registry Loading", error.Message);
         Assert.Equal("Failed to load registries due to errors", error.Report.Exception.Message);
+        Assert.Same(error.Report.Exception, error.InnerException);
         string details = error.Report.GetDetails();
-        Assert.Contains("Loading info:", details, StringComparison.Ordinal);
-        Assert.Contains("Errors:", details, StringComparison.Ordinal);
-        Assert.DoesNotContain("Count:", details, StringComparison.Ordinal);
-        Assert.Contains(
-            "minecraft:custom_stat/test:foo: Failed to parse test:foo from pack test",
-            details,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "-- Loading info --\nDetails:\n\tErrors: \n\t\tminecraft:custom_stat/test:foo: Failed to parse test:foo from pack test\n\n",
+            details);
+    }
+
+    [Fact]
+    public async Task RegistryDataLoader_non_empty_validator_reports_java_error_for_empty_registry()
+    {
+        var manager = new InMemoryResourceManager();
+        var data = new RegistryData<Identifier>(
+            Registries.CustomStat,
+            Identifier.Codec,
+            RegistryValidator<Identifier>.NonEmpty());
+
+        ReportedException error = await Assert.ThrowsAsync<ReportedException>(() =>
+            RegistryDataLoader.Load(
+                manager,
+                Array.Empty<HolderLookup.IRegistryLookup>(),
+                new[] { data }));
+
+        Assert.Equal(
+            "-- Loading info --\nDetails:\n\tErrors: \n\t\tminecraft:root/minecraft:custom_stat: Registry must be non-empty: minecraft:custom_stat\n\n",
+            error.Report.GetDetails());
+    }
+
+    [Fact]
+    public async Task RegistryDataLoader_non_empty_validator_accepts_non_empty_registry()
+    {
+        var manager = new InMemoryResourceManager(
+            new ResourceEntry("test", Identifier.Parse("test:custom_stat/foo.json"), "\"minecraft:foo\""));
+        var data = new RegistryData<Identifier>(
+            Registries.CustomStat,
+            Identifier.Codec,
+            RegistryValidator<Identifier>.NonEmpty());
+
+        RegistryAccess.Frozen access = await RegistryDataLoader.Load(
+            manager,
+            Array.Empty<HolderLookup.IRegistryLookup>(),
+            new[] { data });
+
+        Registry<Identifier> registry = access.LookupOrThrow(Registries.CustomStat);
+        Assert.Equal(1, registry.Size());
+        Assert.Equal(Identifier.Parse("minecraft:foo"), registry.GetValue(Identifier.Parse("test:foo")));
+    }
+
+    [Fact]
+    public void Crash_report_category_formats_java_details_and_snapshots_callbacks()
+    {
+        var report = new CrashReport("Test", new InvalidOperationException("boom"));
+        CrashReportCategory category = report.AddCategory("Loading info");
+        string state = "first";
+        category.SetDetail("State", () => state);
+        state = "second";
+        category.SetDetail("Plain", "hello");
+        category.SetDetail("Null", (string?)null);
+        category.SetDetail("Error", new ArgumentException("bad"));
+        category.SetDetailError("Thrown", new IOException("io"));
+        category.SetDetail("Callback error", () => throw new InvalidOperationException("callback failed"));
+
+        Assert.Equal(
+            "-- Loading info --\nDetails:"
+            + "\n\tState: first"
+            + "\n\tPlain: hello"
+            + "\n\tNull: ~~NULL~~"
+            + "\n\tError: ~~ERROR~~ ArgumentException: bad"
+            + "\n\tThrown: ~~ERROR~~ IOException: io"
+            + "\n\tCallback error: ~~ERROR~~ InvalidOperationException: callback failed"
+            + "\n\n",
+            report.GetDetails());
     }
 
     private sealed record ResourceEntry(
