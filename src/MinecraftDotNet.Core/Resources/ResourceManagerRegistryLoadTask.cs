@@ -124,7 +124,7 @@ public class ResourceManagerRegistryLoadTask<T> : RegistryLoadTask<T>
                 completion.SetException(exception);
             }
         });
-                return completion.Task;
+        return completion.Task;
     }
 }
 

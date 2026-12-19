@@ -33,9 +33,10 @@ public class RegistryDataLoaderTests
     public async Task RegistryDataLoader_uses_known_pack_metadata_for_stable_registration_info()
     {
         KnownPack knownPack = KnownPack.Vanilla("core");
+        KnownPack equalKnownPack = new("minecraft", "core", GameVersion.Minecraft);
         var manager = new InMemoryResourceManager(
             new ResourceEntry("vanilla", Identifier.Parse("test:custom_stat/foo.json"), "\"minecraft:foo\"", knownPack),
-            new ResourceEntry("vanilla", Identifier.Parse("test:custom_stat/bar.json"), "\"minecraft:bar\"", knownPack));
+            new ResourceEntry("vanilla", Identifier.Parse("test:custom_stat/bar.json"), "\"minecraft:bar\"", equalKnownPack));
         var data = new RegistryData<Identifier>(Registries.CustomStat, Identifier.Codec);
 
         RegistryAccess.Frozen access = await RegistryDataLoader.Load(
@@ -51,9 +52,46 @@ public class RegistryDataLoaderTests
         RegistrationInfo barInfo = registry.GetRegistrationInfo(
             ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:bar")))!;
 
-        Assert.Same(knownPack, fooInfo.KnownPackInfo);
+        Assert.Equal(knownPack, fooInfo.KnownPackInfo);
         Assert.Same(Lifecycle.Stable, fooInfo.Lifecycle);
         Assert.Same(fooInfo, barInfo);
+    }
+
+    [Fact]
+    public async Task RegistryDataLoader_caches_registration_info_by_full_known_pack_metadata()
+    {
+        KnownPack core = KnownPack.Vanilla("core");
+        KnownPack olderCore = new("minecraft", "core", "26.2");
+        KnownPack customCore = new("test", "core", GameVersion.Minecraft);
+        var manager = new InMemoryResourceManager(
+            new ResourceEntry("vanilla", Identifier.Parse("test:custom_stat/foo.json"), "\"minecraft:foo\"", core),
+            new ResourceEntry("vanilla", Identifier.Parse("test:custom_stat/bar.json"), "\"minecraft:bar\"", olderCore),
+            new ResourceEntry("custom", Identifier.Parse("test:custom_stat/baz.json"), "\"minecraft:baz\"", customCore));
+        var data = new RegistryData<Identifier>(Registries.CustomStat, Identifier.Codec);
+
+        RegistryAccess.Frozen access = await RegistryDataLoader.Load(
+            manager,
+            Array.Empty<HolderLookup.IRegistryLookup>(),
+            new[] { data });
+
+        Registry<Identifier> registry = access.LookupOrThrow(Registries.CustomStat);
+        RegistrationInfo fooInfo = registry.GetRegistrationInfo(
+            ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:foo")))!;
+        RegistrationInfo barInfo = registry.GetRegistrationInfo(
+            ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:bar")))!;
+        RegistrationInfo bazInfo = registry.GetRegistrationInfo(
+            ResourceKey.Create(Registries.CustomStat, Identifier.Parse("test:baz")))!;
+
+        Assert.NotSame(fooInfo, barInfo);
+        Assert.NotSame(fooInfo, bazInfo);
+        Assert.NotSame(barInfo, bazInfo);
+        Assert.Same(core, fooInfo.KnownPackInfo);
+        Assert.Same(olderCore, barInfo.KnownPackInfo);
+        Assert.Same(customCore, bazInfo.KnownPackInfo);
+        Assert.All(
+            new[] { fooInfo, barInfo, bazInfo },
+            info => Assert.Same(Lifecycle.Stable, info.Lifecycle));
+        Assert.Same(Lifecycle.Stable, registry.RegistryLifecycle());
     }
 
     [Fact]
