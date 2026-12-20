@@ -294,6 +294,17 @@ public static class Holder
 }
 
 /// <summary>
+/// C# bridge for values that expose a registry holder, such as <c>Block</c>.
+/// A registry calls <see cref="BindRegistryHolder"/> on registration so the
+/// value's holder carries the registered key and tag membership.
+/// </summary>
+internal interface IRegistryHolderAware<T>
+    where T : class
+{
+    void BindRegistryHolder(Holder<T>.Reference holder);
+}
+
+/// <summary>
 /// Something that owns holders, such as a registry. Port of the Java 26.3
 /// <c>net.minecraft.core.HolderOwner</c>.
 /// </summary>

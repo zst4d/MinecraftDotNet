@@ -17,6 +17,18 @@ public abstract class Codec<T>
 
     public virtual MapCodec<T> FieldOf(string name) => new FieldCodec<T>(name, this);
 
+    /// <summary>
+    /// Java DFU <c>Codec.dispatch</c>: selects a map codec by a type field
+    /// (named <paramref name="typeKey"/> in the encoded map).
+    /// </summary>
+    public virtual Codec<E> Dispatch<E>(string typeKey, Func<E, T> type, Func<T, MapCodec<E>> codec)
+    {
+        ArgumentNullException.ThrowIfNull(typeKey);
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(codec);
+        return FieldOf(typeKey).Dispatch(type, codec);
+    }
+
     public virtual Codec<S> Xmap<S>(Func<T, S> to, Func<S, T> from)
     {
         ArgumentNullException.ThrowIfNull(to);
@@ -158,6 +170,17 @@ public static class Codec
 
     public static MapCodec<Optional<T>> OptionalField<T>(string name, Codec<T> elementCodec, bool lenient) =>
         new OptionalFieldCodec<T>(name, elementCodec, lenient);
+
+    /// <summary>
+    /// Java DFU <c>Codec.mapPair</c>: decodes two map codecs from the same map,
+    /// then combines them; encoding writes the second codec before the first.
+    /// </summary>
+    public static MapCodec<Pair<F, S>> MapPair<F, S>(MapCodec<F> first, MapCodec<S> second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return new PairMapCodec<F, S>(first, second);
+    }
 
     /// <summary>
     /// Java DFU <c>Codec.either</c>: decode with the left codec, then the right
