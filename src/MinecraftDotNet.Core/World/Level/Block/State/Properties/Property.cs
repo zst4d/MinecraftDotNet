@@ -43,6 +43,9 @@ public abstract class Property
     internal abstract MapCodec<S> AppendPropertyCodec<O, S>(MapCodec<S> codec, Func<S> defaultState, string name)
         where S : StateHolder<O, S>;
 
+    internal abstract S CopyValueToState<O, S>(StateHolder<O, S> from, StateHolder<O, S> to)
+        where S : StateHolder<O, S>;
+
     public virtual int GenerateHashCode() =>
         unchecked(31 * _valueType.GetHashCode() + JavaStringHash(_name));
 
@@ -260,6 +263,9 @@ public abstract class Property<T> : Property where T : notnull
             .Xmap(
                 pair => pair.First.SetValue(this, pair.Second.Value),
                 state => Pair<S, PropertyValue<T>>.Of(state, Value(state)));
+
+    internal override S CopyValueToState<O, S>(StateHolder<O, S> from, StateHolder<O, S> to) =>
+        to.TrySetValue(this, from.GetValue(this));
 }
 
 /// <summary>Untyped view of a block state property value.</summary>

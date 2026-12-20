@@ -1,0 +1,365 @@
+using MinecraftDotNet.Core;
+using MinecraftDotNet.Resources;
+using MinecraftDotNet.Tags;
+using MinecraftDotNet.Util;
+using MinecraftDotNet.World.Level.Block.State.Properties;
+using MinecraftDotNet.World.Level.Material;
+using MinecraftDotNet.World.Phys;
+using PushReactionType = MinecraftDotNet.World.Level.Material.PushReaction;
+
+namespace MinecraftDotNet.World.Level.Block.State;
+
+/// <summary>
+/// Base behavior for blocks. Partial port of the Java 26.3
+/// <c>net.minecraft.world.level.block.state.BlockBehaviour</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Ported: the pure state-caching parts of
+/// <see cref="BlockStateBase"/>, the minimal <see cref="Properties"/> subset
+/// that supplies their cached values, the pure block flags and hooks, and the
+/// default destroy time and offset helpers. These parts need no unported world
+/// systems.
+/// </para>
+/// <para>
+/// This slice does not port block behavior, shapes, fluids, lighting
+/// predicates, map color, note block instrument, or world-dependent state
+/// predicates.
+/// </para>
+/// </remarks>
+public abstract class BlockBehaviour
+{
+    protected internal readonly Properties properties;
+    protected readonly bool isRandomlyTicking;
+    protected readonly bool dynamicShape;
+
+    protected BlockBehaviour(Properties properties)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        this.properties = properties;
+        isRandomlyTicking = properties.isRandomlyTicking;
+        dynamicShape = properties.dynamicShape;
+    }
+
+    /// <summary>
+    /// The block's properties. C# name for Java <c>properties()</c>, because a
+    /// method cannot share the name of the nested <see cref="Properties"/>
+    /// type.
+    /// </summary>
+    public Properties GetProperties() => properties;
+
+    public float DefaultDestroyTime() => properties.destroyTime;
+
+    protected internal virtual bool UseShapeForLightOcclusion(BlockState state) => false;
+
+    protected internal virtual bool IsRandomlyTicking(BlockState state) => isRandomlyTicking;
+
+    protected internal virtual float GetMaxHorizontalOffset() => 0.25f;
+
+    protected internal virtual float GetMaxVerticalOffset() => 0.2f;
+
+    /// <summary>Java <c>BlockBehaviour.OffsetFunction</c>.</summary>
+    public delegate Vec3 OffsetFunction(BlockState state, BlockPos pos);
+
+    /// <summary>Java <c>BlockBehaviour.OffsetType</c>.</summary>
+    public enum OffsetType
+    {
+        None,
+        Xz,
+        Xyz,
+    }
+
+    /// <summary>
+    /// Partial port of Java <c>BlockBehaviour.Properties</c>. Holds only the
+    /// pure state fields cached by <see cref="BlockStateBase"/>.
+    /// </summary>
+    public class Properties
+    {
+        internal Func<BlockState, int> lightEmission = static state => 0;
+        internal float destroyTime;
+        internal bool requiresCorrectToolForDrops;
+        internal bool isRandomlyTicking;
+        internal bool canOcclude = true;
+        internal bool isAir;
+        internal bool ignitedByLava;
+        internal bool liquid;
+        internal bool spawnTerrainParticles = true;
+        internal bool replaceable;
+        internal Func<BlockState, bool> emissiveRendering = static state => false;
+        internal PushReactionType pushReaction = PushReactionType.PushPull;
+        internal bool dynamicShape;
+        internal OffsetFunction? offsetFunction;
+
+        private Properties()
+        {
+        }
+
+        public static Properties Of() => new();
+
+        public Properties LightLevel(Func<BlockState, int> lightEmission)
+        {
+            ArgumentNullException.ThrowIfNull(lightEmission);
+            this.lightEmission = lightEmission;
+            return this;
+        }
+
+        public Properties DestroyTime(float destroyTime)
+        {
+            this.destroyTime = destroyTime;
+            return this;
+        }
+
+        public Properties RequiresCorrectToolForDrops()
+        {
+            requiresCorrectToolForDrops = true;
+            return this;
+        }
+
+        public Properties RandomTicks()
+        {
+            isRandomlyTicking = true;
+            return this;
+        }
+
+        public Properties DynamicShape()
+        {
+            dynamicShape = true;
+            return this;
+        }
+
+        public Properties NoOcclusion()
+        {
+            canOcclude = false;
+            return this;
+        }
+
+        public Properties Air()
+        {
+            isAir = true;
+            return this;
+        }
+
+        public Properties IgnitedByLava()
+        {
+            ignitedByLava = true;
+            return this;
+        }
+
+        public Properties Liquid()
+        {
+            liquid = true;
+            return this;
+        }
+
+        public Properties PushReaction(PushReactionType pushReaction)
+        {
+            this.pushReaction = pushReaction;
+            return this;
+        }
+
+        public Properties OffsetType(BlockBehaviour.OffsetType offsetType)
+        {
+            switch (offsetType)
+            {
+                case BlockBehaviour.OffsetType.None:
+                    offsetFunction = null;
+                    break;
+                case BlockBehaviour.OffsetType.Xz:
+                    offsetFunction = static (state, pos) =>
+                    {
+                        long seed = Mth.GetSeed(pos.X, 0, pos.Z);
+                        Block block = state.GetBlock();
+                        float maxHorizontalOffset = block.GetMaxHorizontalOffset();
+                        double x = Mth.Clamp(
+                            ((float)(seed & 15L) / 15.0f - 0.5) * 0.5,
+                            -maxHorizontalOffset,
+                            maxHorizontalOffset);
+                        double z = Mth.Clamp(
+                            ((float)(seed >> 8 & 15L) / 15.0f - 0.5) * 0.5,
+                            -maxHorizontalOffset,
+                            maxHorizontalOffset);
+                        return new Vec3(x, 0.0, z);
+                    };
+                    break;
+                case BlockBehaviour.OffsetType.Xyz:
+                    offsetFunction = static (state, pos) =>
+                    {
+                        long seed = Mth.GetSeed(pos.X, 0, pos.Z);
+                        Block block = state.GetBlock();
+                        double y = ((float)(seed >> 4 & 15L) / 15.0f - 1.0) * block.GetMaxVerticalOffset();
+                        float maxHorizontalOffset = block.GetMaxHorizontalOffset();
+                        double x = Mth.Clamp(
+                            ((float)(seed & 15L) / 15.0f - 0.5) * 0.5,
+                            -maxHorizontalOffset,
+                            maxHorizontalOffset);
+                        double z = Mth.Clamp(
+                            ((float)(seed >> 8 & 15L) / 15.0f - 0.5) * 0.5,
+                            -maxHorizontalOffset,
+                            maxHorizontalOffset);
+                        return new Vec3(x, y, z);
+                    };
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(offsetType), offsetType, null);
+            }
+
+            return this;
+        }
+
+        public Properties NoTerrainParticles()
+        {
+            spawnTerrainParticles = false;
+            return this;
+        }
+
+        public Properties Replaceable()
+        {
+            replaceable = true;
+            return this;
+        }
+
+        public Properties EmissiveRendering(Func<BlockState, bool> emissiveRendering)
+        {
+            ArgumentNullException.ThrowIfNull(emissiveRendering);
+            this.emissiveRendering = emissiveRendering;
+            return this;
+        }
+    }
+
+    /// <summary>
+    /// Base of <see cref="BlockState"/>. Partial port of Java
+    /// <c>BlockBehaviour.BlockStateBase</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Ported: state identity and property helpers, the property-derived
+    /// cached fields that need no world systems (light emission, shape use for
+    /// light occlusion, air, lava ignition, liquid, push reaction, destroy
+    /// speed, tool requirement, occlusion flag, emissive rendering, offset
+    /// function, terrain particles and replaceability), and <see cref="InitCache"/>
+    /// setting the cached randomly-ticking flag from the block hook.
+    /// </para>
+    /// <para>
+    /// Deferred until their types are ported: fluid state, collision and
+    /// occlusion shape caches, solid and full-render flags, skylight and light
+    /// dampening, redstone/suffocation/view-blocking/post-process predicates,
+    /// map color, note block instrument and behavior dispatch.
+    /// <see cref="InitCache"/> must be called explicitly until the <c>Blocks</c>
+    /// bootstrap calls it as Java does.
+    /// </para>
+    /// </remarks>
+    public abstract class BlockStateBase : StateHolder<Block, BlockState>
+    {
+        private readonly int _lightEmission;
+        private readonly bool _useShapeForLightOcclusion;
+        private readonly bool _isAir;
+        private readonly bool _ignitedByLava;
+        private readonly bool _liquid;
+        private readonly PushReaction _pushReaction;
+        private readonly float _destroySpeed;
+        private readonly bool _requiresCorrectToolForDrops;
+        private readonly bool _canOcclude;
+        private readonly Func<BlockState, bool> _emissiveRendering;
+        private readonly OffsetFunction? _offsetFunction;
+        private readonly bool _spawnTerrainParticles;
+        private readonly bool _replaceable;
+        private bool _isRandomlyTicking;
+
+        protected BlockStateBase(Block owner, Property[] propertyKeys, object[] propertyValues)
+            : base(owner, propertyKeys, propertyValues)
+        {
+            Properties properties = owner.properties;
+            _lightEmission = properties.lightEmission(AsState());
+            _useShapeForLightOcclusion = owner.UseShapeForLightOcclusion(AsState());
+            _isAir = properties.isAir;
+            _ignitedByLava = properties.ignitedByLava;
+            _liquid = properties.liquid;
+            _pushReaction = properties.pushReaction;
+            _destroySpeed = properties.destroyTime;
+            _requiresCorrectToolForDrops = properties.requiresCorrectToolForDrops;
+            _canOcclude = properties.canOcclude;
+            _emissiveRendering = properties.emissiveRendering;
+            _offsetFunction = properties.offsetFunction;
+            _spawnTerrainParticles = properties.spawnTerrainParticles;
+            _replaceable = properties.replaceable;
+        }
+
+        public void InitCache()
+        {
+            _isRandomlyTicking = GetBlock().IsRandomlyTicking(AsState());
+        }
+
+        public Block GetBlock() => Owner;
+
+        public Holder<Block> TypeHolder() => GetBlock().BuiltInRegistryHolder();
+
+        public bool Is(Block block) => ReferenceEquals(TypeHolder().Value(), block);
+
+        public bool Is(Holder<Block> holder) => ReferenceEquals(TypeHolder(), holder);
+
+        public bool Is(ResourceKey<Block> key) => TypeHolder().Is(key);
+
+        public bool Is(TagKey<Block> tag) => TypeHolder().Is(tag);
+
+        public bool Is(HolderSet<Block> set) => set.Contains(TypeHolder());
+
+        public bool UseShapeForLightOcclusion() => _useShapeForLightOcclusion;
+
+        public int GetLightEmission() => _lightEmission;
+
+        public bool IsAir() => _isAir;
+
+        public bool IgnitedByLava() => _ignitedByLava;
+
+        public bool Liquid() => _liquid;
+
+        public PushReaction GetPistonPushReaction() => _pushReaction;
+
+        /// <summary>
+        /// Cached destroy speed. Temporary parameterless boundary for Java
+        /// <c>getDestroySpeed(BlockGetter, BlockPos)</c>, which ignores both
+        /// arguments.
+        /// </summary>
+        public float GetDestroySpeed() => _destroySpeed;
+
+        public bool RequiresCorrectToolForDrops() => _requiresCorrectToolForDrops;
+
+        public bool CanOcclude() => _canOcclude;
+
+        public bool EmissiveRendering() => _emissiveRendering(AsState());
+
+        public bool ShouldSpawnTerrainParticles() => _spawnTerrainParticles;
+
+        public bool CanBeReplaced() => _replaceable;
+
+        public bool IsRandomlyTicking() => _isRandomlyTicking;
+
+        public Vec3 GetOffset(BlockPos pos) =>
+            _offsetFunction is not null ? _offsetFunction(AsState(), pos) : Vec3.Zero;
+
+        public bool HasOffsetFunction() => _offsetFunction is not null;
+
+        public BlockState WithPropertiesOf(BlockState source)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            BlockState result = AsState();
+            foreach (Property property in source.GetBlock().GetStateDefinition().GetProperties())
+            {
+                result = property.CopyValueToState(source, result);
+            }
+
+            return result;
+        }
+
+        public static BlockState CopyProperty<T>(BlockState from, BlockState to, Property<T> property)
+            where T : notnull
+        {
+            ArgumentNullException.ThrowIfNull(from);
+            ArgumentNullException.ThrowIfNull(to);
+            ArgumentNullException.ThrowIfNull(property);
+            return to.TrySetValue(property, from.GetValue(property));
+        }
+
+        protected abstract BlockState AsState();
+    }
+}
