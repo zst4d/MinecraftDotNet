@@ -98,6 +98,20 @@ public class BlockStateTests
             mirror == MirrorType.LeftRight ? state.SetValue(Level, 2) : state;
     }
 
+    private sealed class SignalingBlock : Block
+    {
+        public SignalingBlock(ResourceKey<Block> id) : base(id)
+        {
+        }
+
+        protected override void CreateBlockStateDefinition(StateDefinition<Block, BlockState>.Builder builder) =>
+            builder.Add(Lit);
+
+        protected override bool IsSignalSource(BlockState state) => state.GetValue(Lit);
+
+        protected override bool HasAnalogOutputSignal(BlockState state) => !state.GetValue(Lit);
+    }
+
     [Fact]
     public void Block_builds_state_definition_and_default_state()
     {
@@ -259,6 +273,29 @@ public class BlockStateTests
         Assert.True(mirrored.GetValue(Lit));
         Assert.Equal(2, mirrored.GetValue(Level));
         Assert.Same(state, state.Mirror(Mirror.FrontBack));
+    }
+
+    [Fact]
+    public void BlockState_signal_hooks_default_to_false()
+    {
+        var block = new EmptyBlock(EmptyKey);
+        BlockState state = block.DefaultBlockState();
+
+        Assert.False(state.IsSignalSource());
+        Assert.False(state.HasAnalogOutputSignal());
+    }
+
+    [Fact]
+    public void BlockState_signal_hooks_delegate_to_block_overrides()
+    {
+        var block = new SignalingBlock(BlockKey("test:signaling_block"));
+        BlockState litState = block.DefaultBlockState();
+        BlockState unlitState = litState.SetValue(Lit, false);
+
+        Assert.True(litState.IsSignalSource());
+        Assert.False(unlitState.IsSignalSource());
+        Assert.False(litState.HasAnalogOutputSignal());
+        Assert.True(unlitState.HasAnalogOutputSignal());
     }
 
     [Fact]
