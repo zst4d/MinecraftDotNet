@@ -66,6 +66,8 @@ public abstract class BlockBehaviour
 
     protected internal virtual bool HasAnalogOutputSignal(BlockState state) => false;
 
+    protected internal virtual RenderShape GetRenderShape(BlockState state) => RenderShape.Model;
+
     /// <summary>Java <c>BlockBehaviour.OffsetFunction</c>.</summary>
     public delegate Vec3 OffsetFunction(BlockState state, BlockPos pos);
 
@@ -256,9 +258,9 @@ public abstract class BlockBehaviour
     /// <remarks>
     /// <para>
     /// Ported: state identity and property helpers, rotate/mirror delegation,
-    /// signal source and analog output delegation, the property-derived cached
-    /// fields that need no world systems (light emission, shape use for
-    /// light occlusion, air, lava ignition, liquid, push reaction, map color,
+    /// signal source, analog output and render shape delegation, the
+    /// property-derived cached fields that need no world systems (light emission,
+    /// shape use for light occlusion, air, lava ignition, liquid, push reaction, map color,
     /// destroy speed, tool requirement, occlusion flag, emissive rendering,
     /// offset function, terrain particles and replaceability), and <see cref="InitCache"/>
     /// setting the cached randomly-ticking flag from the block hook.
@@ -379,6 +381,8 @@ public abstract class BlockBehaviour
         public bool IsSignalSource() => GetBlock().IsSignalSource(AsState());
 
         public bool HasAnalogOutputSignal() => GetBlock().HasAnalogOutputSignal(AsState());
+
+        public RenderShape GetRenderShape() => GetBlock().GetRenderShape(AsState());
 
         public BlockState WithPropertiesOf(BlockState source)
         {

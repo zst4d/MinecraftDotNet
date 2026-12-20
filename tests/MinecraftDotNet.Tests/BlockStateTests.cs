@@ -112,6 +112,19 @@ public class BlockStateTests
         protected override bool HasAnalogOutputSignal(BlockState state) => !state.GetValue(Lit);
     }
 
+    private sealed class HiddenWhenUnlitBlock : Block
+    {
+        public HiddenWhenUnlitBlock(ResourceKey<Block> id) : base(id)
+        {
+        }
+
+        protected override void CreateBlockStateDefinition(StateDefinition<Block, BlockState>.Builder builder) =>
+            builder.Add(Lit);
+
+        protected override RenderShape GetRenderShape(BlockState state) =>
+            state.GetValue(Lit) ? RenderShape.Model : RenderShape.Invisible;
+    }
+
     [Fact]
     public void Block_builds_state_definition_and_default_state()
     {
@@ -296,6 +309,29 @@ public class BlockStateTests
         Assert.False(unlitState.IsSignalSource());
         Assert.False(litState.HasAnalogOutputSignal());
         Assert.True(unlitState.HasAnalogOutputSignal());
+    }
+
+    [Fact]
+    public void BlockState_render_shape_defaults_to_model()
+    {
+        var block = new EmptyBlock(EmptyKey);
+        BlockState state = block.DefaultBlockState();
+
+        Assert.Equal(RenderShape.Model, state.GetRenderShape());
+        Assert.Equal(
+            new[] { RenderShape.Invisible, RenderShape.Model },
+            Enum.GetValues<RenderShape>());
+    }
+
+    [Fact]
+    public void BlockState_render_shape_delegates_to_block_override()
+    {
+        var block = new HiddenWhenUnlitBlock(BlockKey("test:hidden_when_unlit_block"));
+        BlockState litState = block.DefaultBlockState();
+        BlockState unlitState = litState.SetValue(Lit, false);
+
+        Assert.Equal(RenderShape.Model, litState.GetRenderShape());
+        Assert.Equal(RenderShape.Invisible, unlitState.GetRenderShape());
     }
 
     [Fact]
