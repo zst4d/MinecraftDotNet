@@ -1,6 +1,7 @@
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Core.Registries;
 using MinecraftDotNet.Resources;
+using MinecraftDotNet.Util;
 using MinecraftDotNet.World.Level.Block;
 using MinecraftDotNet.World.Level.Block.State;
 using MinecraftDotNet.World.Level.Block.State.Properties;
@@ -133,11 +134,89 @@ public class BlockStateCacheTests
         Assert.False(state.CanBeReplaced());
         Assert.True(state.ShouldSpawnTerrainParticles());
         Assert.False(state.EmissiveRendering());
+        Assert.Same(MapColor.None, state.GetMapColor());
         Assert.Equal(PushReaction.PushPull, state.GetPistonPushReaction());
         Assert.False(state.HasOffsetFunction());
 
         state.InitCache();
         Assert.False(state.IsRandomlyTicking());
+    }
+
+    [Fact]
+    public void BlockState_caches_map_color_from_property()
+    {
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.Of()
+            .MapColor(state => state.GetValue(Lit) ? MapColor.Grass : MapColor.Dirt);
+        var block = new CachedBlock(BlockKey("test:map_color_block"), properties);
+        BlockState litState = block.DefaultBlockState();
+        BlockState unlitState = litState.SetValue(Lit, false);
+
+        Assert.Same(MapColor.Grass, litState.GetMapColor());
+        Assert.Same(MapColor.Dirt, unlitState.GetMapColor());
+
+        var constant = new Block(
+            BlockKey("test:constant_map_color_block"),
+            BlockBehaviour.Properties.Of().MapColor(MapColor.Stone));
+        Assert.Same(MapColor.Stone, constant.DefaultBlockState().GetMapColor());
+
+        Assert.Throws<ArgumentNullException>(() => BlockBehaviour.Properties.Of().MapColor((MapColor)null!));
+        Assert.Throws<ArgumentNullException>(() => BlockBehaviour.Properties.Of().MapColor((Func<BlockState, MapColor>)null!));
+    }
+
+    [Fact]
+    public void MapColor_palette_packs_ids_and_scales_brightness()
+    {
+        Assert.Equal(11, MapColor.Stone.Id);
+        Assert.Equal(7368816, MapColor.Stone.Col);
+        Assert.Equal(61, MapColor.GlowLichen.Id);
+        Assert.Equal(8365974, MapColor.GlowLichen.Col);
+        Assert.Same(MapColor.None, MapColor.ById(0));
+        Assert.Same(MapColor.GlowLichen, MapColor.ById(61));
+        Assert.Same(MapColor.None, MapColor.ById(62));
+        Assert.Same(MapColor.None, MapColor.ById(63));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapColor.ById(64));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapColor.ById(-1));
+
+        Assert.Equal(0, MapColor.None.CalculateARGBColor(MapColor.Brightness.High));
+        Assert.Equal(0, MapColor.None.CalculateARGBColor(null!));
+        Assert.Equal(
+            unchecked((int)0xFFFF0000u),
+            MapColor.Fire.CalculateARGBColor(MapColor.Brightness.High));
+        Assert.Equal(
+            unchecked((int)0xFFDC0000u),
+            MapColor.Fire.CalculateARGBColor(MapColor.Brightness.Normal));
+        Assert.Equal(
+            unchecked((int)0xFF606060u),
+            MapColor.Stone.CalculateARGBColor(MapColor.Brightness.Normal));
+        Assert.Equal(
+            unchecked((int)0xFF3B3B3Bu),
+            MapColor.Stone.CalculateARGBColor(MapColor.Brightness.Lowest));
+
+        Assert.Equal(44, MapColor.Stone.GetPackedId(MapColor.Brightness.Low));
+        Assert.Equal(45, MapColor.Stone.GetPackedId(MapColor.Brightness.Normal));
+        Assert.Equal(46, MapColor.Stone.GetPackedId(MapColor.Brightness.High));
+        Assert.Equal(47, MapColor.Stone.GetPackedId(MapColor.Brightness.Lowest));
+        Assert.Equal(
+            MapColor.Stone.CalculateARGBColor(MapColor.Brightness.Normal),
+            MapColor.GetColorFromPackedId(45));
+        Assert.Equal(0, MapColor.GetColorFromPackedId(MapColor.None.GetPackedId(MapColor.Brightness.High)));
+
+        Assert.Equal(0, MapColor.Brightness.Low.Id);
+        Assert.Equal(180, MapColor.Brightness.Low.Modifier);
+        Assert.Equal(220, MapColor.Brightness.Normal.Modifier);
+        Assert.Equal(255, MapColor.Brightness.High.Modifier);
+        Assert.Equal(135, MapColor.Brightness.Lowest.Modifier);
+        Assert.Same(MapColor.Brightness.Low, MapColor.Brightness.ById(0));
+        Assert.Same(MapColor.Brightness.Lowest, MapColor.Brightness.ById(3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapColor.Brightness.ById(4));
+        Assert.NotSame(MapColor.Brightness.Values, MapColor.Brightness.Values);
+
+        Assert.Equal(
+            unchecked((int)0x80FF0000u),
+            ARGB.ScaleRgb(unchecked((int)0x80FF0000u), 255));
+        Assert.Equal(
+            unchecked((int)0x80100000u),
+            ARGB.ScaleRgb(unchecked((int)0x80FF0000u), 16));
     }
 
     [Fact]

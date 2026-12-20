@@ -5,6 +5,7 @@ using MinecraftDotNet.Util;
 using MinecraftDotNet.World.Level.Block.State.Properties;
 using MinecraftDotNet.World.Level.Material;
 using MinecraftDotNet.World.Phys;
+using MapColorType = MinecraftDotNet.World.Level.Material.MapColor;
 using PushReactionType = MinecraftDotNet.World.Level.Material.PushReaction;
 
 namespace MinecraftDotNet.World.Level.Block.State;
@@ -17,14 +18,13 @@ namespace MinecraftDotNet.World.Level.Block.State;
 /// <para>
 /// Ported: the pure state-caching parts of
 /// <see cref="BlockStateBase"/>, the minimal <see cref="Properties"/> subset
-/// that supplies their cached values, the pure block flags and hooks, and the
-/// default destroy time and offset helpers. These parts need no unported world
-/// systems.
+/// that supplies their cached values, the pure block flags and hooks, the
+/// default rotate/mirror hooks, and the default destroy time and offset
+/// helpers. These parts need no unported world systems.
 /// </para>
 /// <para>
 /// This slice does not port block behavior, shapes, fluids, lighting
-/// predicates, map color, note block instrument, or world-dependent state
-/// predicates.
+/// predicates, note block instrument, or world-dependent state predicates.
 /// </para>
 /// </remarks>
 public abstract class BlockBehaviour
@@ -58,6 +58,10 @@ public abstract class BlockBehaviour
 
     protected internal virtual float GetMaxVerticalOffset() => 0.2f;
 
+    protected internal virtual BlockState Rotate(BlockState state, Rotation rotation) => state;
+
+    protected internal virtual BlockState Mirror(BlockState state, Mirror mirror) => state;
+
     /// <summary>Java <c>BlockBehaviour.OffsetFunction</c>.</summary>
     public delegate Vec3 OffsetFunction(BlockState state, BlockPos pos);
 
@@ -87,6 +91,7 @@ public abstract class BlockBehaviour
         internal bool replaceable;
         internal Func<BlockState, bool> emissiveRendering = static state => false;
         internal PushReactionType pushReaction = PushReactionType.PushPull;
+        internal Func<BlockState, MapColorType> mapColor = static state => MapColorType.None;
         internal bool dynamicShape;
         internal OffsetFunction? offsetFunction;
 
@@ -100,6 +105,20 @@ public abstract class BlockBehaviour
         {
             ArgumentNullException.ThrowIfNull(lightEmission);
             this.lightEmission = lightEmission;
+            return this;
+        }
+
+        public Properties MapColor(MapColor mapColor)
+        {
+            ArgumentNullException.ThrowIfNull(mapColor);
+            this.mapColor = state => mapColor;
+            return this;
+        }
+
+        public Properties MapColor(Func<BlockState, MapColor> mapColor)
+        {
+            ArgumentNullException.ThrowIfNull(mapColor);
+            this.mapColor = mapColor;
             return this;
         }
 
@@ -232,18 +251,18 @@ public abstract class BlockBehaviour
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Ported: state identity and property helpers, the property-derived
-    /// cached fields that need no world systems (light emission, shape use for
-    /// light occlusion, air, lava ignition, liquid, push reaction, destroy
-    /// speed, tool requirement, occlusion flag, emissive rendering, offset
-    /// function, terrain particles and replaceability), and <see cref="InitCache"/>
+    /// Ported: state identity and property helpers, rotate/mirror delegation,
+    /// the property-derived cached fields that need no world systems (light emission, shape use for
+    /// light occlusion, air, lava ignition, liquid, push reaction, map color,
+    /// destroy speed, tool requirement, occlusion flag, emissive rendering,
+    /// offset function, terrain particles and replaceability), and <see cref="InitCache"/>
     /// setting the cached randomly-ticking flag from the block hook.
     /// </para>
     /// <para>
     /// Deferred until their types are ported: fluid state, collision and
     /// occlusion shape caches, solid and full-render flags, skylight and light
     /// dampening, redstone/suffocation/view-blocking/post-process predicates,
-    /// map color, note block instrument and behavior dispatch.
+    /// note block instrument and behavior dispatch.
     /// <see cref="InitCache"/> must be called explicitly until the <c>Blocks</c>
     /// bootstrap calls it as Java does.
     /// </para>
@@ -256,6 +275,7 @@ public abstract class BlockBehaviour
         private readonly bool _ignitedByLava;
         private readonly bool _liquid;
         private readonly PushReaction _pushReaction;
+        private readonly MapColor _mapColor;
         private readonly float _destroySpeed;
         private readonly bool _requiresCorrectToolForDrops;
         private readonly bool _canOcclude;
@@ -275,6 +295,7 @@ public abstract class BlockBehaviour
             _ignitedByLava = properties.ignitedByLava;
             _liquid = properties.liquid;
             _pushReaction = properties.pushReaction;
+            _mapColor = properties.mapColor(AsState());
             _destroySpeed = properties.destroyTime;
             _requiresCorrectToolForDrops = properties.requiresCorrectToolForDrops;
             _canOcclude = properties.canOcclude;
@@ -316,6 +337,13 @@ public abstract class BlockBehaviour
         public PushReaction GetPistonPushReaction() => _pushReaction;
 
         /// <summary>
+        /// Cached map color. Temporary parameterless boundary for Java
+        /// <c>getMapColor(BlockGetter, BlockPos)</c>, which ignores both
+        /// arguments.
+        /// </summary>
+        public MapColor GetMapColor() => _mapColor;
+
+        /// <summary>
         /// Cached destroy speed. Temporary parameterless boundary for Java
         /// <c>getDestroySpeed(BlockGetter, BlockPos)</c>, which ignores both
         /// arguments.
@@ -338,6 +366,10 @@ public abstract class BlockBehaviour
             _offsetFunction is not null ? _offsetFunction(AsState(), pos) : Vec3.Zero;
 
         public bool HasOffsetFunction() => _offsetFunction is not null;
+
+        public BlockState Rotate(Rotation rotation) => GetBlock().Rotate(AsState(), rotation);
+
+        public BlockState Mirror(Mirror mirror) => GetBlock().Mirror(AsState(), mirror);
 
         public BlockState WithPropertiesOf(BlockState source)
         {

@@ -8,6 +8,7 @@ using MinecraftDotNet.World.Level.Block;
 using MinecraftDotNet.World.Level.Block.State;
 using MinecraftDotNet.World.Level.Block.State.Properties;
 using Xunit;
+using MirrorType = MinecraftDotNet.World.Level.Block.Mirror;
 
 namespace MinecraftDotNet.Tests;
 
@@ -79,6 +80,22 @@ public class BlockStateTests
 
         protected override void CreateBlockStateDefinition(StateDefinition<Block, BlockState>.Builder builder) =>
             builder.Add(Lit, Level);
+    }
+
+    private sealed class RotatingBlock : Block
+    {
+        public RotatingBlock(ResourceKey<Block> id) : base(id)
+        {
+        }
+
+        protected override void CreateBlockStateDefinition(StateDefinition<Block, BlockState>.Builder builder) =>
+            builder.Add(Lit, Level);
+
+        protected override BlockState Rotate(BlockState state, Rotation rotation) =>
+            rotation == Rotation.Clockwise90 ? state.SetValue(Lit, !state.GetValue(Lit)) : state;
+
+        protected override BlockState Mirror(BlockState state, Mirror mirror) =>
+            mirror == MirrorType.LeftRight ? state.SetValue(Level, 2) : state;
     }
 
     [Fact]
@@ -211,6 +228,37 @@ public class BlockStateTests
         Assert.Same(
             singleton.DefaultBlockState(),
             fullCodec.Parse(Ops, encodedSingleton).GetOrThrow());
+    }
+
+    [Fact]
+    public void BlockState_default_rotate_and_mirror_return_same_state()
+    {
+        var block = new EmptyBlock(EmptyKey);
+        BlockState state = block.DefaultBlockState();
+
+        Assert.Same(state, state.Rotate(Rotation.Clockwise90));
+        Assert.Same(state, state.Rotate(Rotation.CounterClockwise90));
+        Assert.Same(state, state.Mirror(Mirror.LeftRight));
+        Assert.Same(state, state.Mirror(Mirror.FrontBack));
+    }
+
+    [Fact]
+    public void BlockState_rotate_and_mirror_delegate_to_block_hooks()
+    {
+        var block = new RotatingBlock(BlockKey("test:rotating_block"));
+        BlockState state = block.DefaultBlockState();
+
+        BlockState rotated = state.Rotate(Rotation.Clockwise90);
+        Assert.NotSame(state, rotated);
+        Assert.False(rotated.GetValue(Lit));
+        Assert.Equal(1, rotated.GetValue(Level));
+        Assert.Same(state, state.Rotate(Rotation.Clockwise180));
+
+        BlockState mirrored = state.Mirror(Mirror.LeftRight);
+        Assert.NotSame(state, mirrored);
+        Assert.True(mirrored.GetValue(Lit));
+        Assert.Equal(2, mirrored.GetValue(Level));
+        Assert.Same(state, state.Mirror(Mirror.FrontBack));
     }
 
     [Fact]
