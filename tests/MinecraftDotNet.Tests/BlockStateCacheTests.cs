@@ -391,4 +391,53 @@ public class BlockStateCacheTests
         Assert.False(occlusionThenCollision.HasCollision);
         Assert.False(occlusionThenCollision.DefaultBlockState().CanOcclude());
     }
+
+    [Fact]
+    public void Block_tuning_handles_numeric_and_post_construction_mutation_edges()
+    {
+        var negativeStrength = new TuningProbeBlock(
+            BlockKey("test:negative_strength"),
+            BlockBehaviour.Properties.Of().Strength(-1.5f));
+        Assert.Equal(-1.5f, negativeStrength.DefaultDestroyTime());
+        Assert.Equal(-1.5f, negativeStrength.DefaultBlockState().GetDestroySpeed());
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(negativeStrength.GetExplosionResistance()));
+
+        var nanStrength = new TuningProbeBlock(
+            BlockKey("test:nan_strength"),
+            BlockBehaviour.Properties.Of().Strength(float.NaN));
+        Assert.True(float.IsNaN(nanStrength.DefaultDestroyTime()));
+        Assert.True(float.IsNaN(nanStrength.GetExplosionResistance()));
+
+        var positiveInfinity = new TuningProbeBlock(
+            BlockKey("test:positive_infinity_resistance"),
+            BlockBehaviour.Properties.Of().ExplosionResistance(float.PositiveInfinity));
+        Assert.True(float.IsPositiveInfinity(positiveInfinity.GetExplosionResistance()));
+
+        var negativeInfinity = new TuningProbeBlock(
+            BlockKey("test:negative_infinity_resistance"),
+            BlockBehaviour.Properties.Of().ExplosionResistance(float.NegativeInfinity));
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(negativeInfinity.GetExplosionResistance()));
+
+        var subnormal = new TuningProbeBlock(
+            BlockKey("test:subnormal_resistance"),
+            BlockBehaviour.Properties.Of().ExplosionResistance(float.Epsilon));
+        Assert.Equal(float.Epsilon, subnormal.GetExplosionResistance());
+
+        BlockBehaviour.Properties mutable = BlockBehaviour.Properties.Of()
+            .Friction(0.8f)
+            .Strength(2.0f, 4.0f);
+        var block = new TuningProbeBlock(BlockKey("test:tuning_snapshot"), mutable);
+        BlockState state = block.DefaultBlockState();
+        Assert.Equal(0.8f, block.GetFriction());
+        Assert.Equal(4.0f, block.GetExplosionResistance());
+        Assert.True(state.CanOcclude());
+
+        mutable.Friction(0.1f).ExplosionResistance(9.0f).DestroyTime(0.5f).NoCollision();
+        Assert.Equal(0.8f, block.GetFriction());
+        Assert.Equal(4.0f, block.GetExplosionResistance());
+        Assert.Equal(2.0f, state.GetDestroySpeed());
+        Assert.True(state.CanOcclude());
+        // Java defaultDestroyTime() reads properties, while the state cache is a snapshot.
+        Assert.Equal(0.5f, block.DefaultDestroyTime());
+    }
 }
