@@ -4,9 +4,12 @@ using MinecraftDotNet.Tags;
 using MinecraftDotNet.Util;
 using MinecraftDotNet.World.Flag;
 using MinecraftDotNet.World.Item;
+using MinecraftDotNet.World.Level;
+using MinecraftDotNet.World.Level.Block;
 using MinecraftDotNet.World.Level.Block.State.Properties;
 using MinecraftDotNet.World.Level.Material;
 using MinecraftDotNet.World.Phys;
+using MinecraftDotNet.World.Phys.Shapes;
 using MapColorType = MinecraftDotNet.World.Level.Material.MapColor;
 using PushReactionType = MinecraftDotNet.World.Level.Material.PushReaction;
 
@@ -19,17 +22,20 @@ namespace MinecraftDotNet.World.Level.Block.State;
 /// <remarks>
 /// <para>
 /// Ported: the pure state-caching parts of
-/// <see cref="BlockStateBase"/>, the minimal <see cref="Properties"/> subset
-/// that supplies their cached values, the pure tuning fields copied from
-/// properties (collision flag, explosion resistance, friction, speed/jump
-/// factors, bounce restitution and fall-distance reduction), the pure block
-/// flags and hooks, feature-flag requirements (<see cref="FeatureElement"/>),
+/// <see cref="BlockStateBase"/> (including collision/occlusion/solid/light
+/// caches), the minimal <see cref="Properties"/> subset that supplies their
+/// cached values, the pure tuning fields copied from properties (collision
+/// flag, explosion resistance, friction, speed/jump factors, bounce
+/// restitution, fall-distance reduction and forced solidity), the shape, fluid
+/// and light hooks, feature-flag requirements (<see cref="FeatureElement"/>),
 /// the default rotate/mirror hooks, and the default destroy time and offset
-/// helpers. These parts need no unported world systems.
+/// helpers.
 /// </para>
 /// <para>
-/// This slice does not port block behavior, shapes, fluids, lighting
-/// predicates, note block instrument, or world-dependent state predicates.
+/// This slice does not port block behavior, world-dependent collision/redstone
+/// predicates, note block instrument, lighting-engine consumers, or behavior
+/// dispatch. <see cref="BlockStateBase.InitCache"/> must still be called
+/// explicitly until the <c>Blocks</c> bootstrap ports that lifecycle.
 /// </para>
 /// </remarks>
 public abstract class BlockBehaviour : FeatureElement
@@ -75,7 +81,56 @@ public abstract class BlockBehaviour : FeatureElement
 
     protected internal virtual bool UseShapeForLightOcclusion(BlockState state) => false;
 
+    protected internal virtual FluidState GetFluidState(BlockState state) => Fluids.EMPTY.DefaultFluidState();
+
     protected internal virtual bool IsRandomlyTicking(BlockState state) => isRandomlyTicking;
+
+    protected internal virtual VoxelShape GetOcclusionShape(BlockState state) =>
+        state.GetShape(EmptyBlockGetter.Instance, BlockPos.ZERO);
+
+    protected internal virtual VoxelShape GetBlockSupportShape(BlockState state, BlockGetter level, BlockPos pos) =>
+        GetCollisionShape(state, level, pos, CollisionContext.Empty());
+
+    protected internal virtual VoxelShape GetInteractionShape(BlockState state, BlockGetter level, BlockPos pos) =>
+        Shapes.Empty();
+
+    protected internal virtual int GetLightDampening(BlockState state)
+    {
+        if (state.IsSolidRender())
+        {
+            return 15;
+        }
+
+        return state.PropagatesSkylightDown() ? 0 : 1;
+    }
+
+    protected internal virtual float GetShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) =>
+        state.IsCollisionShapeFullBlock(level, pos) ? 0.2f : 1.0f;
+
+    protected internal virtual VoxelShape GetShape(
+        BlockState state,
+        BlockGetter level,
+        BlockPos pos,
+        CollisionContext context) => Shapes.Block();
+
+    protected internal virtual VoxelShape GetCollisionShape(
+        BlockState state,
+        BlockGetter level,
+        BlockPos pos,
+        CollisionContext context) => hasCollision ? state.GetShape(level, pos) : Shapes.Empty();
+
+    protected internal virtual bool IsCollisionShapeFullBlock(BlockState state, BlockGetter level, BlockPos pos) =>
+        Block.IsShapeFullBlock(state.GetCollisionShape(level, pos));
+
+    protected internal virtual VoxelShape GetVisualShape(
+        BlockState state,
+        BlockGetter level,
+        BlockPos pos,
+        CollisionContext context) => GetCollisionShape(state, level, pos, context);
+
+    protected internal virtual bool PropagatesSkylightDown(BlockState state) =>
+        !Block.IsShapeFullBlock(state.GetShape(EmptyBlockGetter.Instance, BlockPos.ZERO))
+        && state.GetFluidState().IsEmpty();
 
     protected internal virtual float GetMaxHorizontalOffset() => 0.25f;
 
@@ -126,6 +181,8 @@ public abstract class BlockBehaviour : FeatureElement
         internal bool isAir;
         internal bool ignitedByLava;
         internal bool liquid;
+        internal bool forceSolidOff;
+        internal bool forceSolidOn;
         internal bool spawnTerrainParticles = true;
         internal bool replaceable;
         internal Func<BlockState, bool> emissiveRendering = static state => false;
@@ -271,6 +328,18 @@ public abstract class BlockBehaviour : FeatureElement
             return this;
         }
 
+        public Properties ForceSolidOn()
+        {
+            forceSolidOn = true;
+            return this;
+        }
+
+        public Properties ForceSolidOff()
+        {
+            forceSolidOff = true;
+            return this;
+        }
+
         public Properties PushReaction(PushReactionType pushReaction)
         {
             this.pushReaction = pushReaction;
@@ -360,24 +429,35 @@ public abstract class BlockBehaviour : FeatureElement
     /// <para>
     /// Ported: state identity and property helpers, rotate/mirror delegation,
     /// signal source, analog output and render shape delegation, the
-    /// property-derived cached fields that need no world systems (light emission,
-    /// shape use for light occlusion, air, lava ignition, liquid, push reaction, map color,
-    /// destroy speed, tool requirement, occlusion flag, emissive rendering,
-    /// offset function, terrain particles and replaceability), and <see cref="InitCache"/>
-    /// setting the cached randomly-ticking flag from the block hook.
+    /// property-derived cached fields (light emission, shape use for light
+    /// occlusion, air, lava ignition, liquid, push reaction, map color, destroy
+    /// speed, tool requirement, occlusion flag, emissive rendering, offset
+    /// function, terrain particles and replaceability), the fluid, collision,
+    /// occlusion, solid-render, skylight and light-dampening caches initialized
+    /// by <see cref="InitCache"/>, and the pure shape support/visual/interaction
+    /// and face-sturdiness dispatch.
     /// </para>
     /// <para>
-    /// Deferred until their types are ported: fluid state, collision and
-    /// occlusion shape caches, solid and full-render flags, skylight and light
-    /// dampening, redstone/suffocation/view-blocking/post-process predicates,
-    /// note block instrument and behavior dispatch.
-    /// <see cref="InitCache"/> must be called explicitly until the <c>Blocks</c>
-    /// bootstrap calls it as Java does.
+    /// Deferred until their types are ported: redstone/suffocation/view-blocking/
+    /// post-process predicates, entity collision contexts, note block instrument
+    /// and behavior dispatch. <see cref="InitCache"/> must be called explicitly
+    /// until the <c>Blocks</c> bootstrap calls it as Java does.
     /// </para>
     /// </remarks>
     public abstract class BlockStateBase : StateHolder<Block, BlockState>
     {
+        private static readonly VoxelShape[] EmptyOcclusionShapes = CreateFilledOcclusionShapes(Shapes.Empty());
+        private static readonly VoxelShape[] FullBlockOcclusionShapes = CreateFilledOcclusionShapes(Shapes.Block());
+
         private readonly int _lightEmission;
+        private bool _legacySolid;
+        private Cache? _cache;
+        private FluidState _fluidState = Fluids.EMPTY.DefaultFluidState();
+        private bool _solidRender;
+        private VoxelShape _occlusionShape = null!;
+        private VoxelShape[] _occlusionShapesByFace = null!;
+        private bool _propagatesSkylightDown;
+        private int _lightDampening;
         private readonly bool _useShapeForLightOcclusion;
         private readonly bool _isAir;
         private readonly bool _ignitedByLava;
@@ -413,9 +493,76 @@ public abstract class BlockBehaviour : FeatureElement
             _replaceable = properties.replaceable;
         }
 
+        private static VoxelShape[] CreateFilledOcclusionShapes(VoxelShape shape)
+        {
+            var shapes = new VoxelShape[Direction.Values.Length];
+            Array.Fill(shapes, shape);
+            return shapes;
+        }
+
+        private bool CalculateSolid()
+        {
+            if (Owner.properties.forceSolidOn)
+            {
+                return true;
+            }
+
+            if (Owner.properties.forceSolidOff)
+            {
+                return false;
+            }
+
+            if (_cache is null)
+            {
+                return false;
+            }
+
+            VoxelShape shape = _cache.CollisionShape;
+            if (shape.IsEmpty())
+            {
+                return false;
+            }
+
+            AABB bounds = shape.Bounds();
+            if (bounds.GetSize() >= 0.7291666666666666)
+            {
+                return true;
+            }
+
+            return bounds.GetYSize() >= 1.0;
+        }
+
         public void InitCache()
         {
+            _fluidState = GetBlock().GetFluidState(AsState());
             _isRandomlyTicking = GetBlock().IsRandomlyTicking(AsState());
+            if (!GetBlock().HasDynamicShape())
+            {
+                _cache = new Cache(AsState());
+            }
+
+            _legacySolid = CalculateSolid();
+            _occlusionShape = _canOcclude ? GetBlock().GetOcclusionShape(AsState()) : Shapes.Empty();
+            _solidRender = Block.IsShapeFullBlock(_occlusionShape);
+            if (_occlusionShape.IsEmpty())
+            {
+                _occlusionShapesByFace = EmptyOcclusionShapes;
+            }
+            else if (_solidRender)
+            {
+                _occlusionShapesByFace = FullBlockOcclusionShapes;
+            }
+            else
+            {
+                _occlusionShapesByFace = new VoxelShape[Direction.Values.Length];
+                foreach (Direction direction in Direction.Values)
+                {
+                    _occlusionShapesByFace[direction.Ordinal] = _occlusionShape.GetFaceShape(direction);
+                }
+            }
+
+            _propagatesSkylightDown = GetBlock().PropagatesSkylightDown(AsState());
+            _lightDampening = GetBlock().GetLightDampening(AsState());
         }
 
         public Block GetBlock() => Owner;
@@ -435,6 +582,19 @@ public abstract class BlockBehaviour : FeatureElement
         public bool UseShapeForLightOcclusion() => _useShapeForLightOcclusion;
 
         public int GetLightEmission() => _lightEmission;
+
+        public bool IsSolid() => _legacySolid;
+
+        public bool PropagatesSkylightDown() => _propagatesSkylightDown;
+
+        public int GetLightDampening() => _lightDampening;
+
+        public VoxelShape GetFaceOcclusionShape(Direction direction) =>
+            _occlusionShapesByFace[direction.Ordinal];
+
+        public VoxelShape GetOcclusionShape() => _occlusionShape;
+
+        public bool HasLargeCollisionShape() => _cache is null || _cache.LargeCollisionShape;
 
         public bool IsAir() => _isAir;
 
@@ -469,6 +629,55 @@ public abstract class BlockBehaviour : FeatureElement
         public bool CanBeReplaced() => _replaceable;
 
         public bool IsRandomlyTicking() => _isRandomlyTicking;
+
+        public FluidState GetFluidState() => _fluidState;
+
+        public bool IsSolidRender() => _solidRender;
+
+        public bool IsLightPermeable() => !_solidRender || GetLightDampening() == 0;
+
+        public float GetShadeBrightness(BlockGetter level, BlockPos pos) =>
+            GetBlock().GetShadeBrightness(AsState(), level, pos);
+
+        public VoxelShape GetShape(BlockGetter level, BlockPos pos) =>
+            GetShape(level, pos, CollisionContext.Empty());
+
+        public VoxelShape GetShape(BlockGetter level, BlockPos pos, CollisionContext context) =>
+            GetBlock().GetShape(AsState(), level, pos, context);
+
+        public VoxelShape GetCollisionShape(BlockGetter level, BlockPos pos) =>
+            _cache is not null
+                ? _cache.CollisionShape
+                : GetCollisionShape(level, pos, CollisionContext.Empty());
+
+        public VoxelShape GetCollisionShape(BlockGetter level, BlockPos pos, CollisionContext context) =>
+            GetBlock().GetCollisionShape(AsState(), level, pos, context);
+
+        public VoxelShape GetBlockSupportShape(BlockGetter level, BlockPos pos) =>
+            GetBlock().GetBlockSupportShape(AsState(), level, pos);
+
+        public VoxelShape GetVisualShape(BlockGetter level, BlockPos pos, CollisionContext context) =>
+            GetBlock().GetVisualShape(AsState(), level, pos, context);
+
+        public VoxelShape GetInteractionShape(BlockGetter level, BlockPos pos) =>
+            GetBlock().GetInteractionShape(AsState(), level, pos);
+
+        public bool IsFaceSturdy(BlockGetter level, BlockPos pos, Direction direction) =>
+            IsFaceSturdy(level, pos, direction, SupportType.Full);
+
+        public bool IsFaceSturdy(
+            BlockGetter level,
+            BlockPos pos,
+            Direction direction,
+            SupportType supportType) =>
+            _cache is not null
+                ? _cache.IsFaceSturdy(direction, supportType)
+                : supportType.IsSupporting(AsState(), level, pos, direction);
+
+        public bool IsCollisionShapeFullBlock(BlockGetter level, BlockPos pos) =>
+            _cache is not null
+                ? _cache.IsCollisionShapeFullBlock
+                : GetBlock().IsCollisionShapeFullBlock(AsState(), level, pos);
 
         public Vec3 GetOffset(BlockPos pos) =>
             _offsetFunction is not null ? _offsetFunction(AsState(), pos) : Vec3.Zero;
@@ -507,5 +716,61 @@ public abstract class BlockBehaviour : FeatureElement
         }
 
         protected abstract BlockState AsState();
+
+        private sealed class Cache
+        {
+            private static readonly int SupportTypeCount = Enum.GetValues<SupportType>().Length;
+
+            public readonly VoxelShape CollisionShape;
+            public readonly bool LargeCollisionShape;
+            private readonly bool[] _faceSturdy;
+            public readonly bool IsCollisionShapeFullBlock;
+
+            public Cache(BlockState state)
+            {
+                Block block = state.GetBlock();
+                CollisionShape = block.GetCollisionShape(
+                    state,
+                    EmptyBlockGetter.Instance,
+                    BlockPos.ZERO,
+                    CollisionContext.Empty());
+                if (!CollisionShape.IsEmpty() && state.HasOffsetFunction())
+                {
+                    throw new InvalidOperationException(
+                        $"{block.BuiltInRegistryHolder().Key().Identifier} has a collision shape and an offset type, but is not marked as dynamicShape in its properties.");
+                }
+
+                bool large = false;
+                foreach (Direction.Axis axis in Direction.Axis.Values)
+                {
+                    if (CollisionShape.Min(axis) < 0.0 || CollisionShape.Max(axis) > 1.0)
+                    {
+                        large = true;
+                        break;
+                    }
+                }
+
+                LargeCollisionShape = large;
+                _faceSturdy = new bool[Direction.Values.Length * SupportTypeCount];
+
+                foreach (Direction direction in Direction.Values)
+                {
+                    foreach (SupportType type in Enum.GetValues<SupportType>())
+                    {
+                        _faceSturdy[GetFaceSupportIndex(direction, type)] =
+                            type.IsSupporting(state, EmptyBlockGetter.Instance, BlockPos.ZERO, direction);
+                    }
+                }
+
+                IsCollisionShapeFullBlock = Block.IsShapeFullBlock(
+                    state.GetCollisionShape(EmptyBlockGetter.Instance, BlockPos.ZERO));
+            }
+
+            public bool IsFaceSturdy(Direction direction, SupportType supportType) =>
+                _faceSturdy[GetFaceSupportIndex(direction, supportType)];
+
+            private static int GetFaceSupportIndex(Direction direction, SupportType supportType) =>
+                direction.Ordinal * SupportTypeCount + (int)supportType;
+        }
     }
 }
