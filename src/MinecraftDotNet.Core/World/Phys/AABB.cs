@@ -274,6 +274,36 @@ public readonly struct AABB : IEquatable<AABB>
         return from.Add(scale * dx, scale * dy, scale * dz);
     }
 
+    public static BlockHitResult? Clip(IEnumerable<AABB> aabBs, Vec3 from, Vec3 to, BlockPos pos)
+    {
+        ArgumentNullException.ThrowIfNull(aabBs);
+        ArgumentNullException.ThrowIfNull(pos);
+        double scale = 1.0;
+        Direction? direction = null;
+        double dx = to.X - from.X;
+        double dy = to.Y - from.Y;
+        double dz = to.Z - from.Z;
+        foreach (AABB aabb in aabBs)
+        {
+            AABB moved = aabb.Move(pos);
+            direction = GetDirection(
+                moved.MinX, moved.MinY, moved.MinZ,
+                moved.MaxX, moved.MaxY, moved.MaxZ,
+                from, ref scale, direction, dx, dy, dz);
+        }
+
+        if (direction is null)
+        {
+            return null;
+        }
+
+        return new BlockHitResult(
+            from.Add(scale * dx, scale * dy, scale * dz),
+            direction,
+            pos,
+            false);
+    }
+
     private static Direction? GetDirection(
         double minX, double minY, double minZ,
         double maxX, double maxY, double maxZ,

@@ -1,3 +1,5 @@
+using MinecraftDotNet.Serialization;
+
 namespace MinecraftDotNet.Util;
 
 /// <summary>
@@ -50,11 +52,34 @@ public static class Util
     }
 
     /// <summary>
-    /// Java <c>Util.createIndexLookup</c>: returns the index of a value in the list,
-    /// or -1 when it is not in the list. Lists shorter than 8 use a linear search
-    /// and return the first match. Larger lists use a dictionary, so a duplicate
-    /// value resolves to its last index.
+    /// Java <c>Util.fixedSize(List, int)</c>: requires exactly <paramref name="size"/>
+    /// elements. A longer list produces an error result with the first
+    /// <paramref name="size"/> elements as its partial value; a shorter list produces
+    /// an error result without a partial value.
     /// </summary>
+    public static DataResult<List<T>> FixedSize<T>(IReadOnlyList<T> list, int size)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        if (list.Count != size)
+        {
+            string message = "Input is not a list of " + size + " elements";
+            if (list.Count >= size)
+            {
+                var partial = new List<T>(size);
+                for (int i = 0; i < size; i++)
+                {
+                    partial.Add(list[i]);
+                }
+
+                return DataResult<List<T>>.Error(message, partial);
+            }
+
+            return DataResult<List<T>>.Error(message);
+        }
+
+        return DataResult<List<T>>.Success(list is List<T> concrete ? concrete : [.. list]);
+    }
+
     public static Func<T, int> CreateIndexLookup<T>(IReadOnlyList<T> values)
         where T : notnull
     {

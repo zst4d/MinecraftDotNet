@@ -19,6 +19,7 @@ coverage.*
 .minecraft/
 run/
 reference/
+Reference/
 assets-local/
 *.jar
 *.dll

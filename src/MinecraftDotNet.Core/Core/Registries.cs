@@ -1,6 +1,7 @@
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Core.Component;
 using MinecraftDotNet.Resources;
+using MinecraftDotNet.World.Level.Block;
 
 namespace MinecraftDotNet.Core.Registries;
 
@@ -20,6 +21,9 @@ public static class Registries
 
     public static readonly ResourceKey<Registry<DataComponentType>> DataComponentType =
         CreateRegistryKey<DataComponentType>("data_component_type");
+
+    public static readonly ResourceKey<Registry<Block>> Block =
+        CreateRegistryKey<Block>("block");
 
     private static ResourceKey<Registry<T>> CreateRegistryKey<T>(string name)
         where T : class =>

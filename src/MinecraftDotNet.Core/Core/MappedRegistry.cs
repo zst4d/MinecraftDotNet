@@ -20,10 +20,12 @@ namespace MinecraftDotNet.Core;
 /// random lookup and <c>wrapAsHolder</c>.
 /// </para>
 /// <para>
-/// As in Java 26.3, registered holders get their value when the registry is
-/// frozen. Reading a value before <see cref="Freeze"/> throws
-/// <see cref="InvalidOperationException"/>. Component lookups are created when
-/// the registry freezes. Not ported: synchronization. See
+/// As in Java 26.3, registered stand-alone holders get their value when the
+/// registry is frozen. The temporary holder bridge for values shaped like
+/// Java's intrusive block holder binds the holder value at registration, so it
+/// stays bound before freeze. Reading an unbound value before <see cref="Freeze"/>
+/// throws <see cref="InvalidOperationException"/>. Component lookups are created
+/// when the registry freezes. Not ported: synchronization. See
 /// <c>docs/COMPATIBILITY.md</c>.
 /// </para>
 /// </remarks>
@@ -130,6 +132,14 @@ public class MappedRegistry<T> : WritableRegistry<T>
         _toId.Add(value, newId);
         _registrationInfos.Add(key, registrationInfo);
         _registryLifecycle = _registryLifecycle.Add(registrationInfo.Lifecycle);
+        if (value is IRegistryHolderAware<T> holderAware)
+        {
+            // Stand-in for a Java intrusive holder: keep the value bound when
+            // the registry adopts the holder.
+            holder.BindValue(value);
+            holderAware.BindRegistryHolder(holder);
+        }
+
         return holder;
     }
 
