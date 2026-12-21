@@ -4,6 +4,7 @@ using MinecraftDotNet.Resources;
 using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Util;
 using MinecraftDotNet.World.Flag;
+using MinecraftDotNet.World.Item;
 using MinecraftDotNet.World.Level.Block;
 using MinecraftDotNet.World.Level.Block.State;
 using MinecraftDotNet.World.Level.Block.State.Properties;
@@ -173,6 +174,34 @@ public class BlockStateCacheTests
 
         Assert.Throws<ArgumentNullException>(() => BlockBehaviour.Properties.Of().MapColor((MapColor)null!));
         Assert.Throws<ArgumentNullException>(() => BlockBehaviour.Properties.Of().MapColor((Func<BlockState, MapColor>)null!));
+    }
+
+    [Fact]
+    public void BlockState_caches_map_color_from_dye_color_property()
+    {
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.Of();
+        Assert.Same(properties, properties.MapColor(DyeColor.LightBlue));
+
+        var block = new CachedBlock(BlockKey("test:dye_map_color_block"), properties);
+        BlockState litState = block.DefaultBlockState();
+        BlockState unlitState = litState.SetValue(Lit, false);
+
+        // Java's dyeColor overload ignores the state and returns the dye's map color.
+        Assert.Same(MapColor.ColorLightBlue, litState.GetMapColor());
+        Assert.Same(MapColor.ColorLightBlue, unlitState.GetMapColor());
+
+        var black = new Block(
+            BlockKey("test:dye_map_color_black"),
+            BlockBehaviour.Properties.Of().MapColor(DyeColor.Black));
+        Assert.Same(MapColor.ColorBlack, black.DefaultBlockState().GetMapColor());
+
+        var overwritten = new Block(
+            BlockKey("test:dye_map_color_overwritten"),
+            BlockBehaviour.Properties.Of().MapColor(DyeColor.Red).MapColor(MapColor.Stone));
+        Assert.Same(MapColor.Stone, overwritten.DefaultBlockState().GetMapColor());
+
+        Assert.Throws<ArgumentNullException>(
+            () => BlockBehaviour.Properties.Of().MapColor((DyeColor)null!));
     }
 
     [Fact]

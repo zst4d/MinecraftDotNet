@@ -205,3 +205,20 @@ Known gaps for this slice:
 - Feature flags now participate in `RegistryLookup.FilterFeatures` for the block registry because `BlockBehaviour` implements `FeatureElement`; built-in block registry bootstrap and feature-filtered content loading still wait on `Blocks`. `holderLookup` behavior for other filtered registries is unchanged.
 
 Tests added in `BlockStateCacheTests` (3 new tests; 15 total in the class) covering default vanilla requirements, `IsEnabled`, `RequiredFeatures` property chaining, duplicates, empty flags, post-construction mutation snapshots, null and foreign-universe errors, and block-registry feature filtering. Verified with `dotnet build MinecraftDotNet.slnx --configuration Release` (0 warnings, 0 errors) and `dotnet test MinecraftDotNet.slnx --configuration Release --no-build` passing 894 Core + 38 Client tests (932 total, 0 failed) on .NET SDK 10.0.115. `git diff --check` passed.
+
+
+## Phase 4 DyeColor core slice (verified)
+
+Reviewed against the Java 26.3 sources for `DyeColor`, `ByIdMap`, `ARGB.opaque`, `MapColor` and the `BlockBehaviour.Properties.mapColor(DyeColor)` overload. Implemented in Core:
+
+- `ByIdMap` (`Util/ByIdMap.cs`): partial port with `OutOfBoundsStrategy` (`Zero`, `Wrap`, `Clamp`) and `Continuous(idGetter, values, strategy)`. It validates empty lists, contiguous ids from 0, duplicate ids and missing indexes, snapshots the input array, and matches Java's `Mth.floorMod`/`clamp`/first-value behavior. `sparse` is deferred until a caller needs it.
+- `DyeColor` (`World/Item/DyeColor.cs`): sealed `StringRepresentable` with all 16 values (ids 0..15, serialized lowercase names, uppercase `ValueOf` constant names), cloned `Values`, `ByName` overloads, `ById` using continuous ZERO fallback (so negative and out-of-range ids return `White`), `ByFireworkColor`, `Codec` via `StringRepresentable.FromEnum`, deprecated `LegacyIdCodec` via `Codec.Byte.Xmap`, and `ToString`/`GetSerializedName`. Texture diffuse and text colors are stored through `ARGB.Opaque`; firework colors stay raw. Map and terracotta colors match the Java table.
+- `BlockBehaviour.Properties` adds `MapColor(DyeColor)`, which sets the state map color to the dye's `GetMapColor()` ignoring state (throwing `ArgumentNullException` for null, matching the other property overloads' C# convention).
+
+Known gaps for this slice:
+
+- `DyeColor.GetMixedColor` and its recipe lookup wait for `ServerLevel`, item components, recipes and item stacks.
+- `DyeColor.STREAM_CODEC` waits for the network byte-buffer codec layer.
+- `ByIdMap.sparse` is not ported yet. `BlockStateBase` still caches the map color at state construction; no unported vanilla block classes use `MapColor(DyeColor)` yet.
+
+Tests added in `DyeColorTests` (7 new tests) and `BlockStateCacheTests` (1 new test; 16 total in the class) covering all 16 ids/names/colors, ARGB packing, map/terracotta pairs, `ById` out-of-bounds edges including `int.MinValue`/`int.MaxValue`, `ByName` null/unknown/default edges, firework round-trips and opaqued/unknown rejections, string and legacy byte codecs, `ByIdMap` sorting/out-of-bounds strategies/array snapshot/invalid definitions/null arguments, and `MapColor(DyeColor)` propagation, per-state behavior, overrides and null rejection. Verified with `dotnet build MinecraftDotNet.slnx --configuration Release` (0 warnings, 0 errors) and `dotnet test MinecraftDotNet.slnx --configuration Release --no-build` passing 902 Core + 38 Client tests (940 total, 0 failed) on .NET SDK 10.0.115. `git diff --check` passed.

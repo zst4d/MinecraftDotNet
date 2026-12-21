@@ -3,6 +3,7 @@ using MinecraftDotNet.Resources;
 using MinecraftDotNet.Tags;
 using MinecraftDotNet.Util;
 using MinecraftDotNet.World.Flag;
+using MinecraftDotNet.World.Item;
 using MinecraftDotNet.World.Level.Block.State.Properties;
 using MinecraftDotNet.World.Level.Material;
 using MinecraftDotNet.World.Phys;
@@ -151,6 +152,13 @@ public abstract class BlockBehaviour : FeatureElement
         {
             ArgumentNullException.ThrowIfNull(mapColor);
             this.mapColor = state => mapColor;
+            return this;
+        }
+
+        public Properties MapColor(DyeColor dyeColor)
+        {
+            ArgumentNullException.ThrowIfNull(dyeColor);
+            this.mapColor = state => dyeColor.GetMapColor();
             return this;
         }
 
