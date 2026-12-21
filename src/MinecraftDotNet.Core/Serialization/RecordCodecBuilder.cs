@@ -12,6 +12,13 @@ public static class RecordCodecBuilder
         return builder(new Instance<TOwner>()).Codec();
     }
 
+    /// <summary>Java <c>RecordCodecBuilder.mapCodec</c>: returns the map codec directly.</summary>
+    public static MapCodec<TOwner> MapCodec<TOwner>(Func<Instance<TOwner>, MapCodec<TOwner>> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder(new Instance<TOwner>());
+    }
+
     public sealed class Instance<TOwner>
     {
         public RecordField<TOwner, TValue> Field<TValue>(

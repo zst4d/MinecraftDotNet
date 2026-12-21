@@ -33,6 +33,9 @@ public sealed class FrontAndTop : StringRepresentable
         WestUp, EastUp, NorthUp, SouthUp,
     ];
 
+    /// <summary>Java <c>values()</c>. Returns a fresh array on each call.</summary>
+    public static FrontAndTop[] Values => (FrontAndTop[])All.Clone();
+
     private const int NumDirections = 6;
 
     // Java: BY_TOP_FRONT[lookupKey(front, top)] = value, keyed by
