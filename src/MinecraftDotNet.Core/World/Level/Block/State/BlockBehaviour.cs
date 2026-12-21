@@ -2,6 +2,7 @@ using MinecraftDotNet.Core;
 using MinecraftDotNet.Resources;
 using MinecraftDotNet.Tags;
 using MinecraftDotNet.Util;
+using MinecraftDotNet.World.Flag;
 using MinecraftDotNet.World.Level.Block.State.Properties;
 using MinecraftDotNet.World.Level.Material;
 using MinecraftDotNet.World.Phys;
@@ -21,15 +22,16 @@ namespace MinecraftDotNet.World.Level.Block.State;
 /// that supplies their cached values, the pure tuning fields copied from
 /// properties (collision flag, explosion resistance, friction, speed/jump
 /// factors, bounce restitution and fall-distance reduction), the pure block
-/// flags and hooks, the default rotate/mirror hooks, and the default destroy
-/// time and offset helpers. These parts need no unported world systems.
+/// flags and hooks, feature-flag requirements (<see cref="FeatureElement"/>),
+/// the default rotate/mirror hooks, and the default destroy time and offset
+/// helpers. These parts need no unported world systems.
 /// </para>
 /// <para>
 /// This slice does not port block behavior, shapes, fluids, lighting
 /// predicates, note block instrument, or world-dependent state predicates.
 /// </para>
 /// </remarks>
-public abstract class BlockBehaviour
+public abstract class BlockBehaviour : FeatureElement
 {
     protected internal readonly Properties properties;
     protected readonly bool hasCollision;
@@ -41,6 +43,7 @@ public abstract class BlockBehaviour
     protected readonly float bounceRestitution;
     protected readonly float fallDistanceReduction;
     protected readonly bool dynamicShape;
+    protected readonly FeatureFlagSet requiredFeatures;
 
     protected BlockBehaviour(Properties properties)
     {
@@ -55,6 +58,7 @@ public abstract class BlockBehaviour
         bounceRestitution = properties.bounceRestitution;
         fallDistanceReduction = properties.fallDistanceReduction;
         dynamicShape = properties.dynamicShape;
+        requiredFeatures = properties.requiredFeatures;
     }
 
     /// <summary>
@@ -65,6 +69,8 @@ public abstract class BlockBehaviour
     public Properties GetProperties() => properties;
 
     public float DefaultDestroyTime() => properties.destroyTime;
+
+    public FeatureFlagSet RequiredFeatures() => requiredFeatures;
 
     protected internal virtual bool UseShapeForLightOcclusion(BlockState state) => false;
 
@@ -125,6 +131,7 @@ public abstract class BlockBehaviour
         internal PushReactionType pushReaction = PushReactionType.PushPull;
         internal Func<BlockState, MapColorType> mapColor = static state => MapColorType.None;
         internal bool dynamicShape;
+        internal FeatureFlagSet requiredFeatures = FeatureFlags.VANILLA_SET;
         internal OffsetFunction? offsetFunction;
 
         private Properties()
@@ -314,6 +321,12 @@ public abstract class BlockBehaviour
         public Properties NoTerrainParticles()
         {
             spawnTerrainParticles = false;
+            return this;
+        }
+
+        public Properties RequiredFeatures(params FeatureFlag[] flags)
+        {
+            requiredFeatures = FeatureFlags.REGISTRY.Subset(flags);
             return this;
         }
 

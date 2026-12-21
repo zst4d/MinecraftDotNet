@@ -1,7 +1,9 @@
 using MinecraftDotNet.Core;
 using MinecraftDotNet.Core.Registries;
 using MinecraftDotNet.Resources;
+using MinecraftDotNet.Serialization;
 using MinecraftDotNet.Util;
+using MinecraftDotNet.World.Flag;
 using MinecraftDotNet.World.Level.Block;
 using MinecraftDotNet.World.Level.Block.State;
 using MinecraftDotNet.World.Level.Block.State.Properties;
@@ -439,5 +441,89 @@ public class BlockStateCacheTests
         Assert.True(state.CanOcclude());
         // Java defaultDestroyTime() reads properties, while the state cache is a snapshot.
         Assert.Equal(0.5f, block.DefaultDestroyTime());
+    }
+
+    [Fact]
+    public void Block_required_features_default_to_vanilla_and_check_enabled_flags()
+    {
+        var block = new Block(BlockKey("test:feature_defaults"));
+
+        Assert.IsAssignableFrom<FeatureElement>(block);
+        Assert.Same(FeatureFlags.VANILLA_SET, block.RequiredFeatures());
+        Assert.True(block.IsEnabled(FeatureFlags.VANILLA_SET));
+        Assert.True(FeatureElementExtensions.IsEnabled(block, FeatureFlags.VANILLA_SET));
+        Assert.False(block.IsEnabled(FeatureFlagSet.Of()));
+        Assert.False(block.IsEnabled(FeatureFlagSet.Of(FeatureFlags.TRADE_REBALANCE)));
+
+        FeatureElement element = block;
+        Assert.True(element.IsEnabled(FeatureFlags.VANILLA_SET));
+        Assert.False(element.IsEnabled(FeatureFlagSet.Of()));
+    }
+
+    [Fact]
+    public void Block_required_features_property_and_edges_match_java()
+    {
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.Of();
+        Assert.Same(properties, properties.RequiredFeatures(FeatureFlags.TRADE_REBALANCE));
+        var block = new Block(BlockKey("test:feature_property"), properties);
+
+        FeatureFlagSet trade = block.RequiredFeatures();
+        Assert.True(trade.Contains(FeatureFlags.TRADE_REBALANCE));
+        Assert.False(trade.Contains(FeatureFlags.VANILLA));
+        Assert.True(block.IsEnabled(FeatureFlagSet.Of(FeatureFlags.VANILLA, FeatureFlags.TRADE_REBALANCE)));
+        Assert.False(block.IsEnabled(FeatureFlags.VANILLA_SET));
+        Assert.False(block.IsEnabled(FeatureFlagSet.Of()));
+
+        var duplicated = new Block(
+            BlockKey("test:feature_duplicates"),
+            BlockBehaviour.Properties.Of()
+                .RequiredFeatures(FeatureFlags.TRADE_REBALANCE, FeatureFlags.TRADE_REBALANCE));
+        Assert.Equal(trade, duplicated.RequiredFeatures());
+
+        var empty = new Block(
+            BlockKey("test:feature_empty"),
+            BlockBehaviour.Properties.Of().RequiredFeatures());
+        Assert.Same(FeatureFlagSet.Of(), empty.RequiredFeatures());
+        Assert.True(empty.IsEnabled(FeatureFlagSet.Of()));
+        Assert.True(empty.IsEnabled(FeatureFlags.VANILLA_SET));
+
+        BlockBehaviour.Properties mutable = BlockBehaviour.Properties.Of();
+        var snapshot = new Block(BlockKey("test:feature_snapshot"), mutable);
+        mutable.RequiredFeatures(FeatureFlags.TRADE_REBALANCE);
+        Assert.Same(FeatureFlags.VANILLA_SET, snapshot.RequiredFeatures());
+
+        Assert.Throws<ArgumentNullException>(
+            () => BlockBehaviour.Properties.Of().RequiredFeatures(null!));
+        Assert.Throws<ArgumentNullException>(
+            () => BlockBehaviour.Properties.Of().RequiredFeatures(new FeatureFlag[] { null! }));
+        var foreignBuilder = new FeatureFlagRegistry.Builder("foreign");
+        FeatureFlag foreign = foreignBuilder.CreateVanilla("foreign");
+        foreignBuilder.Build();
+        InvalidOperationException mismatched = Assert.Throws<InvalidOperationException>(
+            () => BlockBehaviour.Properties.Of().RequiredFeatures(foreign));
+        Assert.Contains("Mismatched feature universe", mismatched.Message);
+    }
+
+    [Fact]
+    public void Block_registry_feature_filtering_uses_block_required_features()
+    {
+        var vanillaKey = BlockKey("test:filter_vanilla");
+        var tradeKey = BlockKey("test:filter_trade");
+        var vanillaBlock = new Block(vanillaKey);
+        var tradeBlock = new Block(
+            tradeKey,
+            BlockBehaviour.Properties.Of().RequiredFeatures(FeatureFlags.TRADE_REBALANCE));
+        var registry = new MappedRegistry<Block>(Registries.Block, Lifecycle.Stable);
+        registry.Register(vanillaKey, vanillaBlock);
+        registry.Register(tradeKey, tradeBlock);
+        registry.Freeze();
+
+        HolderLookup.RegistryLookup<Block> filtered = registry.FilterFeatures(FeatureFlags.VANILLA_SET);
+
+        Assert.NotNull(filtered.Get(vanillaKey));
+        Assert.Null(filtered.Get(tradeKey));
+        Assert.Equal(new[] { vanillaKey }, filtered.ListElementIds().ToArray());
+        Assert.NotNull(registry.FilterFeatures(
+            FeatureFlagSet.Of(FeatureFlags.VANILLA, FeatureFlags.TRADE_REBALANCE)).Get(tradeKey));
     }
 }
