@@ -56,6 +56,16 @@ public class BlockStateCacheTests
         protected override float GetMaxVerticalOffset() => 0.05f;
     }
 
+    private sealed class TuningProbeBlock : Block
+    {
+        public TuningProbeBlock(ResourceKey<Block> id, BlockBehaviour.Properties properties)
+            : base(id, properties)
+        {
+        }
+
+        public bool HasCollision => hasCollision;
+    }
+
     [Fact]
     public void BlockState_caches_pure_property_values_per_state()
     {
@@ -274,5 +284,111 @@ public class BlockStateCacheTests
         Assert.True(shaped.HasDynamicShape());
         Assert.Equal(1.75f, shaped.DefaultDestroyTime());
         Assert.Equal(1.75f, shaped.DefaultBlockState().GetDestroySpeed());
+    }
+
+    [Fact]
+    public void Block_tuning_defaults_match_vanilla()
+    {
+        var block = new TuningProbeBlock(BlockKey("test:tuning_defaults"), BlockBehaviour.Properties.Of());
+
+        Assert.Equal(0f, block.GetExplosionResistance());
+        Assert.Equal(0.6f, block.GetFriction());
+        Assert.Equal(1.0f, block.GetSpeedFactor());
+        Assert.Equal(1.0f, block.GetJumpFactor());
+        Assert.Equal(0f, block.GetBounceRestitution());
+        Assert.Equal(0f, block.GetFallDistanceReduction());
+        Assert.True(block.HasCollision);
+        Assert.True(block.DefaultBlockState().CanOcclude());
+        Assert.Equal(0f, block.DefaultDestroyTime());
+    }
+
+    [Fact]
+    public void Block_tuning_properties_set_values_and_return_the_properties()
+    {
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.Of();
+        Assert.Same(properties, properties.Friction(0.8f));
+        Assert.Same(properties, properties.SpeedFactor(1.25f));
+        Assert.Same(properties, properties.JumpFactor(0.9f));
+        Assert.Same(properties, properties.BounceRestitution(0.35f));
+        Assert.Same(properties, properties.FallDistanceReduction(0.4f));
+        Assert.Same(properties, properties.Strength(2.5f, 7.5f));
+        Assert.Same(properties, properties.Instabreak());
+        Assert.Same(properties, properties.Strength(2.5f));
+        Assert.Same(properties, properties.ExplosionResistance(7.5f));
+        Assert.Same(properties, properties.NoCollision());
+        Assert.Same(properties, properties.NoOcclusion());
+
+        var block = new TuningProbeBlock(
+            BlockKey("test:tuning_values"),
+            BlockBehaviour.Properties.Of()
+                .Strength(2.5f, 7.5f)
+                .Friction(0.8f)
+                .SpeedFactor(1.25f)
+                .JumpFactor(0.9f)
+                .BounceRestitution(0.35f)
+                .FallDistanceReduction(0.4f));
+        BlockState state = block.DefaultBlockState();
+
+        Assert.Equal(2.5f, block.DefaultDestroyTime());
+        Assert.Equal(2.5f, state.GetDestroySpeed());
+        Assert.Equal(7.5f, block.GetExplosionResistance());
+        Assert.Equal(0.8f, block.GetFriction());
+        Assert.Equal(1.25f, block.GetSpeedFactor());
+        Assert.Equal(0.9f, block.GetJumpFactor());
+        Assert.Equal(0.35f, block.GetBounceRestitution());
+        Assert.Equal(0.4f, block.GetFallDistanceReduction());
+        Assert.True(block.HasCollision);
+        Assert.True(state.CanOcclude());
+    }
+
+    [Fact]
+    public void Block_strength_explosion_resistance_and_no_collision_follow_java()
+    {
+        var singleStrength = new TuningProbeBlock(
+            BlockKey("test:single_strength"),
+            BlockBehaviour.Properties.Of().Strength(3.5f));
+        Assert.Equal(3.5f, singleStrength.DefaultDestroyTime());
+        Assert.Equal(3.5f, singleStrength.DefaultBlockState().GetDestroySpeed());
+        Assert.Equal(3.5f, singleStrength.GetExplosionResistance());
+
+        var instant = new TuningProbeBlock(
+            BlockKey("test:instant_break"),
+            BlockBehaviour.Properties.Of().Strength(4.0f).Instabreak());
+        Assert.Equal(0f, instant.DefaultDestroyTime());
+        Assert.Equal(0f, instant.DefaultBlockState().GetDestroySpeed());
+        Assert.Equal(0f, instant.GetExplosionResistance());
+
+        var clamped = new TuningProbeBlock(
+            BlockKey("test:clamped_resistance"),
+            BlockBehaviour.Properties.Of().ExplosionResistance(-2.0f));
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(clamped.GetExplosionResistance()));
+
+        var negativeZero = new TuningProbeBlock(
+            BlockKey("test:negative_zero_resistance"),
+            BlockBehaviour.Properties.Of().ExplosionResistance(-0.0f));
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(negativeZero.GetExplosionResistance()));
+
+        var nan = new TuningProbeBlock(
+            BlockKey("test:nan_resistance"),
+            BlockBehaviour.Properties.Of().ExplosionResistance(float.NaN));
+        Assert.True(float.IsNaN(nan.GetExplosionResistance()));
+
+        var noCollision = new TuningProbeBlock(
+            BlockKey("test:no_collision"),
+            BlockBehaviour.Properties.Of().NoCollision());
+        Assert.False(noCollision.HasCollision);
+        Assert.False(noCollision.DefaultBlockState().CanOcclude());
+
+        var noOcclusion = new TuningProbeBlock(
+            BlockKey("test:no_occlusion"),
+            BlockBehaviour.Properties.Of().NoOcclusion());
+        Assert.True(noOcclusion.HasCollision);
+        Assert.False(noOcclusion.DefaultBlockState().CanOcclude());
+
+        var occlusionThenCollision = new TuningProbeBlock(
+            BlockKey("test:occlusion_then_collision"),
+            BlockBehaviour.Properties.Of().NoOcclusion().NoCollision());
+        Assert.False(occlusionThenCollision.HasCollision);
+        Assert.False(occlusionThenCollision.DefaultBlockState().CanOcclude());
     }
 }

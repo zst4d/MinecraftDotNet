@@ -16,8 +16,12 @@ namespace MinecraftDotNet.World.Level.Block;
 /// (<see cref="DefaultBlockState"/> and <see cref="RegisterDefaultState"/>),
 /// <see cref="GetStateDefinition"/>, <see cref="WithPropertiesOf"/>,
 /// <see cref="HasDynamicShape"/>, the minimal <see cref="BlockBehaviour.Properties"/>
-/// state-cache subset through <see cref="BlockBehaviour"/>,
-/// <see cref="BuiltInRegistryHolder"/> and <see cref="ToString"/>.
+/// state-cache and tuning subset through <see cref="BlockBehaviour"/> with the
+/// pure tuning getters (<see cref="GetExplosionResistance"/>,
+/// <see cref="GetBounceRestitution"/>, <see cref="GetFallDistanceReduction"/>,
+/// <see cref="GetFriction"/>, <see cref="GetSpeedFactor"/>,
+/// <see cref="GetJumpFactor"/>), <see cref="BuiltInRegistryHolder"/> and
+/// <see cref="ToString"/>.
 /// </para>
 /// <para>
 /// This slice does not port block behavior. The constructor takes the block's
@@ -75,6 +79,18 @@ public class Block : BlockBehaviour, IRegistryHolderAware<Block>
         DefaultBlockState().WithPropertiesOf(source);
 
     public bool HasDynamicShape() => dynamicShape;
+
+    public float GetExplosionResistance() => explosionResistance;
+
+    public float GetBounceRestitution() => bounceRestitution;
+
+    public float GetFallDistanceReduction() => fallDistanceReduction;
+
+    public float GetFriction() => friction;
+
+    public float GetSpeedFactor() => speedFactor;
+
+    public float GetJumpFactor() => jumpFactor;
 
     public Holder<Block>.Reference BuiltInRegistryHolder() => _builtInRegistryHolder;
 

@@ -18,9 +18,11 @@ namespace MinecraftDotNet.World.Level.Block.State;
 /// <para>
 /// Ported: the pure state-caching parts of
 /// <see cref="BlockStateBase"/>, the minimal <see cref="Properties"/> subset
-/// that supplies their cached values, the pure block flags and hooks, the
-/// default rotate/mirror hooks, and the default destroy time and offset
-/// helpers. These parts need no unported world systems.
+/// that supplies their cached values, the pure tuning fields copied from
+/// properties (collision flag, explosion resistance, friction, speed/jump
+/// factors, bounce restitution and fall-distance reduction), the pure block
+/// flags and hooks, the default rotate/mirror hooks, and the default destroy
+/// time and offset helpers. These parts need no unported world systems.
 /// </para>
 /// <para>
 /// This slice does not port block behavior, shapes, fluids, lighting
@@ -30,14 +32,28 @@ namespace MinecraftDotNet.World.Level.Block.State;
 public abstract class BlockBehaviour
 {
     protected internal readonly Properties properties;
+    protected readonly bool hasCollision;
+    protected readonly float explosionResistance;
     protected readonly bool isRandomlyTicking;
+    protected readonly float friction;
+    protected readonly float speedFactor;
+    protected readonly float jumpFactor;
+    protected readonly float bounceRestitution;
+    protected readonly float fallDistanceReduction;
     protected readonly bool dynamicShape;
 
     protected BlockBehaviour(Properties properties)
     {
         ArgumentNullException.ThrowIfNull(properties);
         this.properties = properties;
+        hasCollision = properties.hasCollision;
+        explosionResistance = properties.explosionResistance;
         isRandomlyTicking = properties.isRandomlyTicking;
+        friction = properties.friction;
+        speedFactor = properties.speedFactor;
+        jumpFactor = properties.jumpFactor;
+        bounceRestitution = properties.bounceRestitution;
+        fallDistanceReduction = properties.fallDistanceReduction;
         dynamicShape = properties.dynamicShape;
     }
 
@@ -80,13 +96,23 @@ public abstract class BlockBehaviour
     }
 
     /// <summary>
-    /// Partial port of Java <c>BlockBehaviour.Properties</c>. Holds only the
-    /// pure state fields cached by <see cref="BlockStateBase"/>.
+    /// Partial port of Java <c>BlockBehaviour.Properties</c>. Holds the pure
+    /// state fields cached by <see cref="BlockStateBase"/> plus the pure
+    /// tuning fields copied to <see cref="BlockBehaviour"/> (collision flag,
+    /// explosion resistance, friction, speed/jump factors, bounce restitution
+    /// and fall-distance reduction).
     /// </summary>
     public class Properties
     {
         internal Func<BlockState, int> lightEmission = static state => 0;
+        internal bool hasCollision = true;
+        internal float explosionResistance;
         internal float destroyTime;
+        internal float friction = 0.6f;
+        internal float speedFactor = 1.0f;
+        internal float jumpFactor = 1.0f;
+        internal float bounceRestitution;
+        internal float fallDistanceReduction;
         internal bool requiresCorrectToolForDrops;
         internal bool isRandomlyTicking;
         internal bool canOcclude = true;
@@ -152,9 +178,63 @@ public abstract class BlockBehaviour
             return this;
         }
 
+        public Properties NoCollision()
+        {
+            hasCollision = false;
+            canOcclude = false;
+            return this;
+        }
+
         public Properties NoOcclusion()
         {
             canOcclude = false;
+            return this;
+        }
+
+        public Properties Friction(float friction)
+        {
+            this.friction = friction;
+            return this;
+        }
+
+        public Properties SpeedFactor(float speedFactor)
+        {
+            this.speedFactor = speedFactor;
+            return this;
+        }
+
+        public Properties JumpFactor(float jumpFactor)
+        {
+            this.jumpFactor = jumpFactor;
+            return this;
+        }
+
+        public Properties BounceRestitution(float bounceRestitution)
+        {
+            this.bounceRestitution = bounceRestitution;
+            return this;
+        }
+
+        public Properties FallDistanceReduction(float fallDistanceReduction)
+        {
+            this.fallDistanceReduction = fallDistanceReduction;
+            return this;
+        }
+
+        public Properties Strength(float destroyTime, float explosionResistance) =>
+            DestroyTime(destroyTime).ExplosionResistance(explosionResistance);
+
+        public Properties Instabreak() => Strength(0.0f);
+
+        public Properties Strength(float destroyTime) =>
+            Strength(destroyTime, destroyTime);
+
+        public Properties ExplosionResistance(float explosionResistance)
+        {
+            // Java Math.max(0.0F, value): negative values become +0.0F, NaN stays NaN.
+            this.explosionResistance = float.IsNaN(explosionResistance) || explosionResistance > 0.0f
+                ? explosionResistance
+                : 0.0f;
             return this;
         }
 
